@@ -725,6 +725,7 @@ const F = {
     ["modules", "Panels", "num", { u: "Nos.", step: 1 }], ["moduleWp", "Panel rating", "num", { u: "Wp", step: 5 }],
     ["seGen", "SolarEdge generation", "num", { u: "kWh/kWp", step: 1, req: 1 }], ["strGen", "String generation", "num", { u: "kWh/kWp", step: 1, req: 1 }],
     ["shading", "Shading loss", "num", { u: "%", step: 0.01 }], ["ghi", "GHI", "num", { u: "kWh/m²", step: 1 }],
+    ["wings", "Wings / buildings", "num", { u: "Nos.", step: 1, hint: "Optional, used in the loan proposal deck" }], ["wingNames", "Wing names", "text", { hint: "e.g. E1 to E7" }],
     ["structure", "Structure (proposal)", "text", { wide: 1, hint: "e.g. WindPro Mount – 8 ft elevated, or Al Rails – Flush Mount" }],
   ],
   price: [
@@ -737,7 +738,8 @@ const F = {
   ],
   loan: [
     ["loanDp", "Loan down payment", "num", { u: "%", scale: 100, step: 1 }], ["loanRate", "Loan interest (reducing)", "num", { u: "% p.a.", scale: 100, step: 0.1, hint: "Blank = table default" }],
-    ["loanTenure", "Loan tenure", "num", { u: "months", step: 6 }],
+    ["loanTenure", "Loan tenure", "num", { u: "months", step: 6, hint: "For the amortization sheet; the deck shows 3, 4 and 5 years" }],
+    ["loanFee", "Processing fee", "num", { u: "% + 18% GST", scale: 100, step: 0.1 }], ["loanStamp", "Stamp duty", "num", { u: "%", scale: 100, step: 0.05 }],
   ],
   common: [["subsidyMonth", "Subsidy credited in month", "num", { u: "month", step: 1, hint: "When the government subsidy reaches the society" }]],
   opex: [
@@ -1341,7 +1343,7 @@ const nm = () => E.safeName(S.society);
 const DOCS = [
   { id: "proposal", desc: "Branded techno-commercial offer", label: "Techno-commercial proposal", ext: "docx", file: () => `TC_Proposal_${nm()}.docx`, dir: "01_Proposal" },
   { id: "deck", desc: "Society pitch with live charts", label: "Society pitch deck", ext: "pptx", file: () => `${nm()}_Society_Deck.pptx`, dir: "02_Decks" },
-  { id: "loanDeck", desc: "Design + EMI, amortization, loan vs CAPEX/ZIP", label: "Loan plan deck", ext: "pptx", file: () => `${nm()}_Loan_Plan.pptx`, dir: "02_Decks" },
+  { id: "loanDeck", desc: "Royal Park template: design, EMI options, 25-yr cash", label: "Loan proposal deck", ext: "pptx", file: () => `${nm()}_Solar_Proposal_SE${S.seRate}_String${S.strRate}.pptx`, dir: "02_Decks" },
   { id: "opexDeck", desc: "Zero-investment plan vs CAPEX, ZIP, loan", label: "OPEX plan deck", ext: "pptx", file: () => `${nm()}_OPEX_Plan.pptx`, dir: "02_Decks" },
   { id: "comparison", label: "Vendor comparison deck", ext: "pptx", file: () => `${nm()}_Vendor_Comparison.pptx`, dir: "07_Vendor_Comparison",
     avail: () => competitors().length > 0, desc: () => { const n = competitors().length; return n ? `13 slides: SolarSquare vs ${n} quote${n > 1 ? "s" : ""}` : "Add a competitor in step 3"; } },
@@ -1364,8 +1366,10 @@ async function deckImgs(keys) {
   return img;
 }
 let designCache = { key: null, imgs: [] };
-async function designImgs() {
-  const pages = [...selectedPages].sort((a, b) => a - b), key = (pdfFile ? pdfFile.name : "") + "|" + pages.join(",");
+async function designImgs(allIfNone) {
+  // the loan proposal deck shows every design page when none are ticked, like the Royal Park template
+  const pages = selectedPages.size || !allIfNone || !pdfDoc ? [...selectedPages].sort((a, b) => a - b) : Array.from({ length: pdfDoc.numPages }, (_, i) => i + 1);
+  const key = (pdfFile ? pdfFile.name : "") + "|" + pages.join(",");
   if (designCache.key === key) return designCache.imgs;
   const out = [];
   for (const p of pages) { const c = await renderPage(p, 1800); out.push({ data: c.toDataURL("image/jpeg", 0.9), w: c.width, h: c.height, page: p }); }
@@ -1395,7 +1399,16 @@ async function build(id) {
     const wb = E.buildComparisonXlsx(await lib("ExcelJS"), S, R2);
     return new Blob([await wb.xlsx.writeBuffer()], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
   }
-  if (id === "comparison" || id === "loanDeck" || id === "opexDeck") {
+  if (id === "loanDeck") {
+    const Pptx = await lib("PptxGenJS"), img = await deckImgs(new Set(["logo", "logo_white", "rp_aerial", "rp_wide"]));
+    const pm = await asset("assets/pitch/manifest.json", "json"), pitch = {};
+    await Promise.all(Array.from({ length: 48 }, (_, i) => "p" + String(i + 2).padStart(2, "0")).map(async (k) => {
+      pitch[k] = { data: await toDataUrl(await asset(`assets/pitch/${k}.jpg`), "image/jpeg"), w: pm[k][0], h: pm[k][1] };
+    }));
+    const pptx = window.buildLoanProposalDeck(Pptx, S, R2, { img, pitch, design: await designImgs(true) });
+    return pptx.write({ outputType: "blob" });
+  }
+  if (id === "comparison" || id === "opexDeck") {
     const Pptx = await lib("PptxGenJS"), img = await deckImgs(new Set(["logo", "logo_white"]));
     const fn = id === "comparison" ? window.buildComparisonDeck : id === "loanDeck" ? window.buildLoanDeck : window.buildOpexDeck;
     const pptx = fn(Pptx, S, R2, { img, design: id === "comparison" ? [] : await designImgs() });
@@ -1526,7 +1539,7 @@ $("#btnAll").addEventListener("click", async () => {
     root.file("README.txt", [`${S.society} — ${E.fmtCap(S.capacity)} kWp rooftop solar pack`, `Prepared ${E.longDate(E.parseDate(S.proposalDate))} by ${S.sign.name}`, "",
       `Option in PO / CAPEX vs ZIP / loan: ${S.variant === "se" ? "SolarEdge" : "String"} @ ₹ ${S.variant === "se" ? S.seRate : S.strRate}/Wp + GST, tariff ₹ ${S.tariff}/unit`,
       `Net investment ${E.rs(c.net)} · Year-1 savings ${E.rs(c.y1Savings)} · payback ${Math.round(c.paybackMonths)} months · 25-yr savings ${E.rs(c.lifetime)}`, "",
-      "Folders: 01 proposal · 02 decks (society pitch, loan plan, OPEX plan) · 03 Excel workbooks · 04 purchase order · 05 MoM · 06 proof (videos, SOPs, map, brochures) · 07 vendor comparison (deck + Excel analysis)"].join("\n"));
+      "Folders: 01 proposal · 02 decks (society pitch, loan proposal, OPEX plan) · 03 Excel workbooks · 04 purchase order · 05 MoM · 06 proof (videos, SOPs, map, brochures) · 07 vendor comparison (deck + Excel analysis)"].join("\n"));
     setGen("Zipping…");
     const zblob = await zip.generateAsync({ type: "blob", compression: "DEFLATE" });
     pack = { sig, files, zip: zblob, extras, when: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) };

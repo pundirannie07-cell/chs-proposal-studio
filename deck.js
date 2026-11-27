@@ -708,7 +708,471 @@
     return pptx;
   }
 
-  root.buildComparisonDeck = buildComparisonDeck; root.buildLoanDeck = buildLoanDeck; root.buildOpexDeck = buildOpexDeck;
+
+  /* ───────────── Loan proposal deck: the Royal Park template, rebuilt for any society ─────────────
+     assets: { img: {logo, logo_white, rp_aerial, rp_wide}, design: [{data,w,h,page}], pitch: {p02: {data,w,h}, ...} } */
+  function buildLoanProposalDeck(PptxGenJS, s, R, assets) {
+    const pptx = new PptxGenJS();
+    pptx.layout = "LAYOUT_WIDE"; pptx.author = s.sign.name; pptx.company = "SolarSquare Energy";
+    const img = (assets && assets.img) || {}, P = (assets && assets.pitch) || {}, design = (assets && assets.design) || [];
+    const D = { ink: "1A1F4D", cyan: "1ABDFC", blue: C.blue, vivid: "1C25C9", se: "3340E0", text: "2C2C3A", muted: "6B6F80", line: "DCE0EE", light: "EEF4FF", hl: "E6F3FF",
+      green: "1E8E5A", greenBar: "22A45D", red: "C0392B", grey: "A7ABBA", white: "FFFFFF" };
+    const soc = s.society || "Your society", cap = E.fmtCap(s.capacity), se = R.roi.se, st = R.roi.st, LO = E.loanOptions(s, R);
+    const RS = (v) => (v < 0 ? "−₹" : "₹") + E.inr(Math.abs(v)), SG = (v) => (v >= 0 ? "+" : "−") + "₹" + E.inr(Math.abs(v));
+    const LK = (v) => `₹${(v / 1e5).toFixed(2)} L`, CR = (v) => `₹${(v / 1e7).toFixed(2)} Cr`, PC = (x) => `${Math.round(x * 1000) / 10}%`;
+    const LM = (v) => (Math.abs(v) >= 1e5 ? LK(v) : RS(v)); // monthly amounts: lakh when large, rupees otherwise
+    const net25 = { se: se.lifetime - se.net, st: st.lifetime - st.net };
+    const rec = net25.se >= net25.st ? "se" : "st", RR = R.roi[rec];
+    const months = (r) => Math.round(r.paybackMonths), save = { se: se.y1Savings / 12, st: st.y1Savings / 12 };
+    const seLab = `SolarEdge @ ₹${s.seRate}/Wp`, stLab = `String @ ₹${s.strRate}/Wp`;
+    const dt = E.parseDate(s.proposalDate), monthYear = dt.toLocaleString("en-GB", { month: "long", year: "numeric", timeZone: "UTC" });
+    const wings = Number(s.wings) || 0, wingNames = String(s.wingNames || "").trim();
+    const structShort = String(s.structure || "WindPro Mount").replace(/\s*Mount\b/i, "").replace(/\s*[–-]\s*/, " ").replace(/\s*elevated\s*/i, " ").replace(/\s+/g, " ").trim();
+    const allCover = ["se", "st"].every((k) => LO[k].tenors.every((t) => t.left >= 0));
+    const SUBSIDY_END = "31 March 2027";
+
+    /* ── building blocks ── */
+    const footBar = (sl, onDark) => {
+      if (!onDark) sl.addShape(pptx.ShapeType.rect, { x: 0, y: H - 0.42, w: W, h: 0.42, fill: { color: D.blue }, line: { color: D.blue, width: 0 } });
+      sl.addText("#HarGharSolar", { x: 0.22, y: H - 0.42, w: 4, h: 0.42, fontFace: F, fontSize: 11, color: D.white, margin: 0, valign: "middle" });
+      sl.addText("solarsquare.in | 98-3000-3000", { x: W - 5.22, y: H - 0.42, w: 5, h: 0.42, fontFace: F, fontSize: 12, color: D.white, margin: 0, align: "right", valign: "middle" });
+    };
+    const frame = (t1, t2, sub, foot) => {
+      const sl = pptx.addSlide(); sl.background = { color: D.white };
+      sl.addText([{ text: t1, options: { color: D.ink } }, { text: t2 ? " " + t2 : "", options: { color: D.cyan } }],
+        { x: 0.5, y: 0.28, w: 10.9, h: 0.62, fontFace: F, fontSize: 25, bold: true, margin: 0, valign: "middle", fit: "shrink" });
+      if (sub) sl.addText(sub, { x: 0.5, y: 0.9, w: 11.2, h: 0.32, fontFace: F, fontSize: 11, color: D.muted, margin: 0 });
+      if (img.logo) sl.addImage({ data: img.logo.data, x: W - 1.45, y: 0.2, w: 1.05, h: 1.05 * img.logo.h / img.logo.w });
+      if (foot) sl.addText(foot, { x: 0.5, y: H - 0.74, w: W - 1, h: 0.28, fontFace: F, fontSize: 8, color: D.muted, margin: 0, valign: "bottom" });
+      footBar(sl);
+      return sl;
+    };
+    const blueBg = (sl) => {
+      sl.background = { color: D.vivid };
+      if (img.rp_wide) sl.addImage({ data: img.rp_wide.data, x: 0, y: 0, w: W, h: H });
+      sl.addShape(pptx.ShapeType.rect, { x: 0, y: 0, w: W, h: H, fill: { color: D.vivid, transparency: 12 }, line: { color: D.vivid, width: 0 } });
+    };
+    const logoWhite = (sl, x, y, w) => { if (img.logo_white) sl.addImage({ data: img.logo_white.data, x, y, w, h: w * img.logo_white.h / img.logo_white.w }); };
+    const divider = (num, title, sub) => {
+      const sl = pptx.addSlide(); blueBg(sl); logoWhite(sl, W - 2.2, 0.55, 1.75);
+      sl.addText(num, { x: 0.8, y: 2.45, w: 4, h: 1.05, fontFace: F, fontSize: 64, bold: true, color: D.cyan, margin: 0 });
+      sl.addText(title, { x: 0.8, y: 3.5, w: 11, h: 0.85, fontFace: F, fontSize: 38, bold: true, color: D.white, margin: 0, fit: "shrink" });
+      if (sub) sl.addText(sub, { x: 0.8, y: 4.42, w: 7.8, h: 0.85, fontFace: F, fontSize: 14, color: D.white, margin: 0, valign: "top" });
+      footBar(sl, true);
+      return sl;
+    };
+    const full = (im) => {
+      const sl = pptx.addSlide(); sl.background = { color: D.white };
+      const r = im.w / im.h; let w = W, h = H; if (r > W / H) h = W / r; else w = H * r;
+      sl.addImage({ data: im.data, x: (W - w) / 2, y: (H - h) / 2, w, h });
+      return sl;
+    };
+    const tile = (sl, x, y, w, h, label, value, sub, style) => {
+      const st2 = { plain: [D.white, D.line, D.cyan, D.blue, D.muted], navy: [D.blue, D.blue, "8FDCFF", D.white, "D6DCFF"], cyan: ["12A9EC", "12A9EC", D.white, D.white, "EAF7FF"],
+        light: [D.light, "C9D8FB", D.blue, D.blue, D.muted] }[style || "plain"];
+      sl.addShape(pptx.ShapeType.roundRect, { x, y, w, h, rectRadius: 0.07, fill: { color: st2[0] }, line: { color: st2[1], width: 0.75 } });
+      sl.addText(String(label).toUpperCase(), { x: x + 0.2, y: y + 0.12, w: w - 0.35, h: 0.24, fontFace: F, fontSize: 8, bold: true, color: st2[2], charSpacing: 1, margin: 0, fit: "shrink" });
+      sl.addText(value, { x: x + 0.2, y: y + 0.36, w: w - 0.35, h: 0.5, fontFace: F, fontSize: 22, bold: true, color: st2[3], margin: 0, valign: "middle", fit: "shrink" });
+      if (sub) sl.addText(sub, { x: x + 0.2, y: y + h - 0.34, w: w - 0.35, h: 0.24, fontFace: F, fontSize: 8.5, color: st2[4], margin: 0, valign: "top", fit: "shrink" });
+    };
+    const bar = (sl, x, y, w, h, runs, size) => {
+      sl.addShape(pptx.ShapeType.roundRect, { x, y, w, h, rectRadius: 0.08, fill: { color: D.blue }, line: { color: D.blue, width: 0 } });
+      sl.addText(runs.map((r) => (typeof r === "string" ? { text: r, options: { color: D.white } } : { text: r[0], options: { color: D.cyan, bold: true } })),
+        { x: x + 0.25, y, w: w - 0.5, h, fontFace: F, fontSize: size || 13, margin: 0, valign: "middle", align: "left" });
+    };
+    const pill = (sl, x, y, label, color) => {
+      const w = 0.22 + label.length * 0.085;
+      sl.addShape(pptx.ShapeType.roundRect, { x, y, w, h: 0.28, rectRadius: 0.14, fill: { color }, line: { color, width: 0 } });
+      sl.addText(label, { x, y, w, h: 0.28, fontFace: F, fontSize: 8.5, bold: true, color: D.white, align: "center", valign: "middle", margin: 0 });
+      return w;
+    };
+    // table: head = [labels], body rows = [cells]; cell = string | {text, bold, color, hl}; hl rows get a light fill
+    const table = (sl, x, y, colW, head, body, o = {}) => {
+      const hdr = head.map((h, i) => ({ text: o.pillHead && o.pillHead[i] ? "" : h, options: { bold: true, color: D.white, fill: { color: D.blue }, align: i ? (o.alignHead || "right") : "left", fontSize: 9.5 } }));
+      const rows = body.map((r) => { const hl = r.hl; return (r.cells || r).map((c, ci) => {
+        const cell = typeof c === "object" && c !== null && !Array.isArray(c) ? c : { text: c };
+        return { text: cell.text, options: { bold: !!(cell.bold || hl), color: cell.color || (hl ? D.blue : D.text), fill: { color: hl ? D.hl : D.white }, align: ci ? (o.align || "right") : "left", fontSize: cell.size || o.fontSize || 10 } };
+      }); });
+      const rowH = [o.headH || 0.42].concat(body.map(() => o.rowH || 0.33));
+      sl.addTable([hdr].concat(rows), { x, y, w: colW.reduce((a, b) => a + b, 0), colW, rowH, fontFace: F, border: { type: "solid", pt: 0.5, color: "E6E8F2" }, margin: [0.03, 0.12, 0.03, 0.12], valign: "middle" });
+      if (o.pillHead) { let cx = x; colW.forEach((w, i) => { const lab = o.pillHead[i]; if (lab) { const pw = 0.22 + lab.length * 0.085; pill(sl, o.alignHead === "left" ? cx + 0.12 : cx + w - pw - 0.12, y + ((o.headH || 0.42) - 0.28) / 2, lab, o.pillColor[i]); } cx += w; }); }
+      return y + rowH.reduce((a, b) => a + b, 0);
+    };
+    const box = (sl, x, y, w, h, title, text, fill, lineC) => {
+      sl.addShape(pptx.ShapeType.roundRect, { x, y, w, h, rectRadius: 0.07, fill: { color: fill || D.light }, line: { color: lineC || "C9D8FB", width: 0.75 } });
+      sl.addText([{ text: title + "\n", options: { bold: true, color: D.blue, fontSize: 10.5 } }].concat(text.map((t) => (typeof t === "string" ? { text: t, options: { color: D.text, fontSize: 9.5 } } : { text: t[0], options: { color: D.blue, bold: true, fontSize: 9.5 } }))),
+        { x: x + 0.2, y: y + 0.12, w: w - 0.4, h: h - 0.24, fontFace: F, margin: 0, valign: "top" });
+    };
+    const lineChart = (sl, labels, series, o) => {
+      sl.addChart(pptx.ChartType.line, series.map(([name, values]) => ({ name, labels, values })), {
+        x: o.x, y: o.y, w: o.w, h: o.h, chartColors: o.colors || [D.se, D.cyan], lineSize: 2, lineDataSymbol: o.symbol || "circle", lineDataSymbolSize: 4,
+        showLegend: true, legendPos: "tr", legendFontFace: F, legendFontSize: 9, catAxisLabelFontSize: 9, valAxisLabelFontSize: 9, catAxisLabelFontFace: F, valAxisLabelFontFace: F,
+        valAxisLabelFormatCode: o.fmt || "#,##0", valGridLine: { color: "E6E8F2", size: 0.5 }, catGridLine: { style: "none" },
+        showValAxisTitle: true, valAxisTitle: o.yTitle, valAxisTitleFontSize: 9, valAxisTitleColor: D.muted, showCatAxisTitle: true, catAxisTitle: "Year", catAxisTitleFontSize: 9, catAxisTitleColor: D.muted,
+        catAxisLabelFrequency: o.freq || 1, valAxisMinVal: o.min, catAxisLabelPos: "low" });
+    };
+
+    /* ── section plan (for "What's inside" slide numbers) ── */
+    const pick = (a, b) => { const out = []; for (let n = a; n <= b; n++) { const k = "p" + String(n).padStart(2, "0"); if (P[k]) out.push(P[k]); } return out; };
+    const why = pick(2, 20), quality = pick(21, 49), designN = design.length || 2;
+    const sec = []; let at = 4;
+    sec.push([at, at + why.length]); at += why.length + 1;
+    sec.push([at, at + designN + 1]); at += designN + 2;
+    sec.push([at, at + 11]); at += 12;
+    sec.push([at, at + quality.length - 1]); at += quality.length;
+    sec.push([at, at + 5]);
+
+    /* 1 ─ cover */
+    {
+      const sl = pptx.addSlide(); sl.background = { color: D.vivid };
+      const pw = W * 0.575;
+      if (img.rp_aerial) sl.addImage({ data: img.rp_aerial.data, x: 0, y: 0, w: pw, h: H, sizing: { type: "cover", w: pw, h: H } });
+      sl.addShape(pptx.ShapeType.rect, { x: pw, y: 0, w: W - pw, h: H, fill: { color: D.vivid }, line: { color: D.vivid, width: 0 } });
+      const x0 = pw + 0.42, w0 = W - pw - 0.8;
+      logoWhite(sl, x0, 0.6, 1.75);
+      sl.addText("ROOFTOP SOLAR PROPOSAL", { x: x0, y: 1.95, w: w0, h: 0.3, fontFace: F, fontSize: 10, bold: true, color: D.cyan, charSpacing: 2, margin: 0 });
+      sl.addText(soc, { x: x0, y: 2.25, w: w0, h: 0.8, fontFace: F, fontSize: 36, bold: true, color: D.white, margin: 0, valign: "middle", fit: "shrink" });
+      sl.addShape(pptx.ShapeType.rect, { x: x0, y: 3.1, w: 0.62, h: 0.06, fill: { color: D.cyan }, line: { color: D.cyan, width: 0 } });
+      sl.addText(`${cap} kWp  |  ${wings ? `${wings} Wings${wingNames ? ` (${wingNames})` : ""}` : `${s.modules || ""} panels`}${s.location ? "\n" + s.location : ""}`,
+        { x: x0, y: 3.3, w: w0, h: 0.62, fontFace: F, fontSize: 12, color: D.white, margin: 0, valign: "top" });
+      sl.addShape(pptx.ShapeType.roundRect, { x: x0, y: 4.08, w: w0, h: 0.68, rectRadius: 0.06, fill: { color: D.white, transparency: 86 }, line: { color: D.white, width: 0.5, transparency: 70 } });
+      sl.addText([{ text: "SolarEdge ", options: { color: D.white } }, { text: `₹${s.seRate}/Wp`, options: { color: D.white, bold: true } }, { text: "  ·  String ", options: { color: D.white } },
+        { text: `₹${s.strRate}/Wp\n`, options: { color: D.white, bold: true } }, { text: "With 3, 4 and 5-year loan options", options: { color: D.white } }],
+        { x: x0 + 0.15, y: 4.1, w: w0 - 0.3, h: 0.64, fontFace: F, fontSize: 10.5, margin: 0, valign: "middle" });
+      sl.addText([{ text: `Prepared for the Managing Committee · ${monthYear}\n`, options: { color: "DDE3FF" } }, { text: s.sign.name, options: { color: D.white, bold: true } },
+        { text: `, ${s.sign.designation.replace("Manager CHS", "Manager – CHS")}`, options: { color: "DDE3FF" } }], { x: x0, y: 5.0, w: w0, h: 0.5, fontFace: F, fontSize: 9, margin: 0, valign: "top" });
+    }
+
+    /* 2 ─ at a glance */
+    {
+      const sl = frame(soc, "at a Glance", "Everything the committee needs on one page. Full workings follow in the Investment & Savings section.");
+      const gx = 0.5, gw = (W - 1 - 0.4) / 3, gh = 1.22, ys = [1.38, 2.76, 4.14];
+      const minEmi = Math.min(LO.se.tenors[0].emi, LO.st.tenors[0].emi);
+      const yrs = Math.max(1, Math.round(RR.paybackMonths / 12));
+      const T = [
+        ["System size", `${cap} kWp`, s.modules ? `${s.modules} ${s.panelBrand || ""} panels × ${s.moduleWp} Wp`.replace(/\s+/g, " ") : "", "plain"],
+        wings ? ["Rooftops", `${wings} wings`, `${wingNames ? wingNames + ", " : ""}SolarSquare ${structShort} structure`, "plain"] : ["Mounting", "SolarSquare WindPro", structShort, "plain"],
+        ["Year-1 generation", `${E.inr(se.y1Gen)} units`, `SolarEdge · String: ${E.inr(st.y1Gen)} units`, "plain"],
+        ["PM Surya Ghar subsidy", RS(se.subsidy), `₹${E.inr(s.subsidyPerKw)} per kWp, credited to the society`, "plain"],
+        ["Year-1 savings", `${LM(save.se)} / month`, `SolarEdge · String: ${LM(save.st)} / month`, "plain"],
+        ["Payback", `About ${yrs} year${yrs > 1 ? "s" : ""}`, `SolarEdge ${months(se)} months · String ${months(st)} months`, "plain"],
+        [seLab, RS(se.post), `incl. GST · ${RS(se.net)} after subsidy`, "navy"],
+        [stLab, RS(st.post), `incl. GST · ${RS(st.net)} after subsidy`, "cyan"],
+        ["Loan option", `EMI from ${RS(minEmi)}`, `5-yr loan · ${allCover ? "savings exceed the EMI in every option" : LO.st.tenors[0].left >= 0 ? "savings exceed this EMI" : `savings cover ${Math.round(save.st / LO.st.tenors[0].emi * 100)}% of the EMI`}`, "light"],
+      ];
+      T.forEach(([l, v, sb, sty], i) => tile(sl, gx + (i % 3) * (gw + 0.2), ys[Math.floor(i / 3)], gw, gh, l, v, sb, sty));
+      bar(sl, 0.5, 5.56, W - 1, 0.5, ["25-year net savings after paying for the plant: ", [CR(net25.se)], " with SolarEdge and ", [CR(net25.st)], " with String."], 12);
+    }
+
+    /* 3 ─ what's inside */
+    {
+      const sl = frame("What's", "Inside");
+      const items = [["Why SolarSquare", "India's #1 home solar company, certifications, leadership, projects and subsidies delivered"],
+        [`Your Project: ${soc}`, `Design${wings ? ", wing-wise capacity" : ""}, mounting, shadow analysis and generation`],
+        ["Investment & Savings", "SolarEdge vs String, loan options, EMI vs savings and 25-year cash flow"],
+        ["Quality You Can Trust", "Panels, inverters, structures, safety, inspection and maintenance"],
+        ["Why Now & Next Steps", "Subsidy deadline, policy changes, payment milestones and how we start"]];
+      items.forEach(([t, d], i) => {
+        const y = 1.55 + i * 0.86;
+        sl.addShape(pptx.ShapeType.ellipse, { x: 0.5, y: y + 0.04, w: 0.46, h: 0.46, fill: { color: D.cyan }, line: { color: D.cyan, width: 0 } });
+        sl.addText(String(i + 1), { x: 0.5, y: y + 0.04, w: 0.46, h: 0.46, fontFace: F, fontSize: 13, bold: true, color: D.white, align: "center", valign: "middle", margin: 0 });
+        sl.addText([{ text: t + "\n", options: { bold: true, color: D.blue, fontSize: 15 } }, { text: d, options: { color: D.text, fontSize: 10.5 } }], { x: 1.2, y, w: 8.5, h: 0.62, fontFace: F, margin: 0, valign: "middle" });
+        sl.addText(`Slides ${sec[i][0]}–${sec[i][1]}`, { x: 9.6, y, w: 2.0, h: 0.62, fontFace: F, fontSize: 10.5, color: D.grey, align: "right", valign: "middle", margin: 0 });
+      });
+    }
+
+    /* 01 ─ why SolarSquare */
+    divider("01", "Why SolarSquare", "The team, the track record and the certifications behind your society's solar plant.");
+    why.forEach(full);
+
+    /* 02 ─ your project */
+    divider("02", `Your Project: ${soc}`, `${cap} kWp${wings ? ` across ${wings} wings` : ""}, designed for your rooftops with a full-year shadow analysis.`);
+    if (design.length) design.forEach(full);
+    else {
+      const sl = frame("Project", "Details", "From the SolarSquare design. Upload the design PDF to show its layout, shadow analysis and isometric pages here.");
+      table(sl, 0.5, 1.5, [4.6, 7.73], ["Parameter", "Value"], [["Name", soc], ["Location", s.location || "–"], ["DC capacity", `${cap} kWp`], ["Modules", s.modules ? `${s.modules} Nos. × ${s.moduleWp} Wp` : "–"],
+        ["Structure", s.structure], ["Shading loss", s.shading ? `${Number(s.shading).toFixed(2)}%` : "–"]], { align: "left", alignHead: "left" });
+      const sl2 = frame("Generation", "Details", "The generation and GHI figures are tentative and will be finalised during the post-sales design phase.");
+      table(sl2, 0.5, 1.5, [4.6, 3.86, 3.87], ["Inverter type", "Year 1 (kWh/kWp)", "Year-1 units"], [["String inverter", E.inr(s.strGen), E.inr(st.y1Gen)], ["SolarEdge", E.inr(s.seGen), E.inr(se.y1Gen)],
+        ["GHI (kWh/m²/year)", s.ghi ? E.inr(s.ghi) : "–", ""]]);
+    }
+    {
+      const sl = frame("Generation", "Snapshot", "How many units the plant will produce, year by year. Panels lose 2% in year 1 and 0.95% a year after that.",
+        "Generation figures are from the design and are tentative until the post-sales design. Units in lakh (L).");
+      const yl = se.rows.slice(1).map((r) => String(r.year));
+      const gmin = Math.min(...st.rows.slice(1).map((r) => r.G), ...se.rows.slice(1).map((r) => r.G));
+      lineChart(sl, yl, [["SolarEdge", se.rows.slice(1).map((r) => Math.round(r.G))], ["String", st.rows.slice(1).map((r) => Math.round(r.G))]],
+        { x: 0.4, y: 1.4, w: 6.6, h: 4.4, yTitle: "Units generated per year", fmt: '#,##0,"k"', freq: 4, min: Math.max(0, Math.floor(gmin * 0.92 / 5000) * 5000) });
+      const yb = table(sl, 7.3, 1.45, [2.75, 1.25, 1.25], ["", "SolarEdge", "String"], [["Generation (kWh/kWp)", E.inr(s.seGen), E.inr(s.strGen)], ["Year-1 units", E.inr(se.y1Gen), E.inr(st.y1Gen)],
+        ["Units / month (Yr 1)", E.inr(se.y1Gen / 12), E.inr(st.y1Gen / 12)], ["Year-25 units", E.inr(se.rows[25].G), E.inr(st.rows[25].G)],
+        { hl: true, cells: ["25-year total", `${(se.lifetimeGen / 1e5).toFixed(1)} L`, `${(st.lifetimeGen / 1e5).toFixed(1)} L`] }]);
+      const dU = Math.round(se.y1Gen - st.y1Gen);
+      box(sl, 7.3, yb + 0.25, 5.25, 1.15, "Why SolarEdge generates more", [s.shading ? `Shading loss on ${soc}'s roofs is ` : "", s.shading ? [`${Number(s.shading).toFixed(2)}%`] : "", s.shading ? " (from the shadow analysis). " : "",
+        "SolarEdge's panel-level optimisers recover more from partly shaded panels, which is why it generates about ", [`${E.inr(Math.abs(dU))} ${dU >= 0 ? "more" : "fewer"} units`], " in year 1."]);
+    }
+
+    /* 03 ─ investment & savings */
+    divider("03", "Investment & Savings", "Two inverter options, three loan tenors, and what each means for the society every month.");
+    const diff = se.post - st.post, extra = net25.se - net25.st;
+    {
+      const sl = frame("Your Two Options,", "Side by Side", `Same ${cap} kWp plant, same panels and structure. Only the inverter technology changes.`);
+      table(sl, 0.5, 1.45, [3.9, 1.95, 1.95], ["If the society pays upfront", "SolarEdge", "String"], [["Rate (₹/Wp, before GST)", `₹${s.seRate}`, `₹${s.strRate}`],
+        ["Project cost before GST", RS(se.pre), RS(st.pre)], ["GST @ 8.9%", RS(se.post - se.pre), RS(st.post - st.pre)], { hl: true, cells: ["Project cost incl. GST", RS(se.post), RS(st.post)] },
+        ["Less: PM Surya Ghar subsidy", "– " + RS(se.subsidy), "– " + RS(st.subsidy)], { hl: true, cells: ["Net investment", RS(se.net), RS(st.net)] },
+        ["Year-1 savings", RS(se.y1Savings), RS(st.y1Savings)], ["Payback", `${months(se)} months`, `${months(st)} months`], ["Return (XIRR)", `${Math.round(se.xirr * 100)}%`, `${Math.round(st.xirr * 100)}%`],
+        { hl: true, cells: ["25-year net savings", CR(net25.se), CR(net25.st)] }], { pillHead: [null, "SolarEdge", "String"], pillColor: [null, D.se, D.cyan] });
+      sl.addShape(pptx.ShapeType.roundRect, { x: 8.6, y: 1.45, w: 4.23, h: 1.5, rectRadius: 0.07, fill: { color: D.blue }, line: { color: D.blue, width: 0 } });
+      sl.addText([{ text: "SOLAREDGE\n", options: { color: D.cyan, bold: true, fontSize: 8.5, charSpacing: 1 } }].concat(extra > 0
+        ? [{ text: `Costs ${LK(diff)} more, but produces more units and saves `, options: { color: D.white } }, { text: `${LK(extra)} more`, options: { color: D.cyan, bold: true } }, { text: " over 25 years. Panel-level monitoring and safety.", options: { color: D.white } }]
+        : [{ text: `Costs ${LK(diff)} more, with panel-level monitoring, safety and better output on partly shaded panels.`, options: { color: D.white } }]),
+        { x: 8.8, y: 1.55, w: 3.85, h: 1.3, fontFace: F, fontSize: 10, margin: 0, valign: "top" });
+      sl.addShape(pptx.ShapeType.roundRect, { x: 8.6, y: 3.1, w: 4.23, h: 1.12, rectRadius: 0.07, fill: { color: D.white }, line: { color: D.blue, width: 1 } });
+      sl.addText([{ text: "STRING\n", options: { color: D.cyan, bold: true, fontSize: 8.5, charSpacing: 1 } }, { text: `Lowest upfront cost${months(st) < months(se) ? ` and the fastest payback (${months(st)} months)` : ""}. A proven, simple technology.`, options: { color: D.text } }],
+        { x: 8.8, y: 3.2, w: 3.85, h: 0.95, fontFace: F, fontSize: 10, margin: 0, valign: "top" });
+      sl.addText(`Tariff ₹${s.tariff}/unit, rising 3% a year. AMC ₹${E.inr(s.amc)}/kWp from year 6 (6% yearly rise), insurance 0.2% of cost. Inverter replacement included: String every 5 years, SolarEdge once in year 13.`,
+        { x: 8.6, y: 4.32, w: 4.23, h: 0.8, fontFace: F, fontSize: 8, color: D.muted, margin: 0, valign: "top" });
+    }
+    {
+      const sl = frame("SolarEdge or String:", `Which Suits ${soc}?`, `Both are quoted with the same ${s.panelBrand || "Tier-1"} panels and WindPro structures. The difference is the inverter.`);
+      const dU = Math.round(se.y1Gen - st.y1Gen);
+      table(sl, 0.5, 1.45, [2.6, 4.87, 4.86], ["What matters to the committee", "", ""], [
+        ["Cost incl. GST", { text: RS(se.post) }, { text: [{ text: RS(st.post) + " " }, { text: `(${RS(Math.abs(diff))} ${diff >= 0 ? "lower" : "higher"})`, options: { color: D.green, bold: true } }] }],
+        ["Year-1 generation", { text: [{ text: `${E.inr(se.y1Gen)} units ` }, { text: `(${dU >= 0 ? "+" : "−"}${E.inr(Math.abs(dU))})`, options: { color: D.green, bold: true } }] }, `${E.inr(st.y1Gen)} units`],
+        [`Shading${s.shading ? ` (${Number(s.shading).toFixed(2)}% on your roofs)` : ""}`, "Each panel optimised on its own, so one shaded panel does not pull down the others", "Panels in a string work together, so shade on one affects the string"],
+        ["Monitoring", "Panel-level, live on app and web", "Inverter-level"], ["Safety", "Automatic low-voltage shutdown on the roof", "Standard protection"],
+        ["Inverter replacement (in our model)", "Once, in year 13", "Every 5 years"], { hl: true, cells: ["25-year net savings (upfront)", CR(net25.se), CR(net25.st)] }],
+        { align: "left", alignHead: "left", rowH: 0.42, fontSize: 9.5, pillHead: [null, seLab, stLab], pillColor: [null, D.se, D.cyan] });
+      bar(sl, 0.5, 5.3, W - 1, 0.62, rec === "se"
+        ? ["Our recommendation: ", ["SolarEdge"], `. It costs ${LK(diff)} more today but returns about `, [`${LK(extra)} more`], " over 25 years. If the lowest upfront matters most, String is a sound choice."]
+        : ["Our recommendation: ", ["String"], `. It costs ${LK(Math.abs(diff))} less today and returns `, [`${LK(Math.abs(extra))} more`], " over 25 years on this roof."], 11);
+    }
+    {
+      const sl = frame("Where the", "Money Goes", "From the quoted price to what the society actually invests, once the government subsidy comes back.",
+        `Subsidy is ₹${E.inr(s.subsidyPerKw)} per kWp under PM Surya Ghar for housing societies, paid after commissioning and inspection.`);
+      const x0 = 3.0, bw = 8.6, k = bw / Math.max(se.post, st.post);
+      [["se", seLab, D.se, 1.4], ["st", stLab, "12A9EC", 3.5]].forEach(([key, lab, col, y0]) => {
+        const r = R.roi[key];
+        sl.addText(lab, { x: 0.5, y: y0, w: 6, h: 0.32, fontFace: F, fontSize: 13, bold: true, color: D.blue, margin: 0 });
+        const rows = [["Plant cost (pre-GST)", 0, r.pre, col, RS(r.pre)], ["+ GST 8.9%", r.pre, r.post - r.pre, D.grey, RS(r.post - r.pre)], ["– Subsidy back", r.net, r.subsidy, D.greenBar, RS(r.subsidy)], ["= Net investment", 0, r.net, D.blue, RS(r.net)]];
+        rows.forEach(([lab2, from, val, c, txt], i) => {
+          const y = y0 + 0.42 + i * 0.4;
+          sl.addText(lab2, { x: 0.5, y, w: 2.35, h: 0.3, fontFace: F, fontSize: 10, color: D.text, bold: i === 3, align: "right", valign: "middle", margin: 0 });
+          sl.addShape(pptx.ShapeType.rect, { x: x0 + from * k, y, w: Math.max(0.05, val * k), h: 0.3, fill: { color: c }, line: { color: c, width: 0 } });
+          const inside = val * k >= 1.35;
+          sl.addText(txt, { x: inside ? x0 + from * k + 0.06 : x0 + (from + val) * k + 0.08, y, w: inside ? val * k - 0.1 : 1.6, h: 0.3, fontFace: F, fontSize: 9.5, bold: true, color: inside ? D.white : D.text, valign: "middle", margin: 0 });
+        });
+      });
+    }
+    {
+      const sl = frame("25 Years of", "Savings", "If the society pays upfront: cumulative savings after the net investment, year by year.");
+      const yl = se.cumulative.map((_, i) => String(i));
+      lineChart(sl, yl, [["SolarEdge", se.cumulative.map((v) => Math.round(v / 1e3) / 100)], ["String", st.cumulative.map((v) => Math.round(v / 1e3) / 100)]],
+        { x: 0.4, y: 1.4, w: 7.2, h: 4.4, yTitle: "Cumulative savings (₹ lakh)", symbol: "none", freq: 5 });
+      [["se", "SolarEdge"], ["st", "String"]].forEach(([key, lab], i) => {
+        const r = R.roi[key]; tile(sl, 7.95, 1.9 + i * 1.3, 4.88, 1.12, `${lab} · 25-yr net savings`, CR(net25[key]), `${(net25[key] / r.net).toFixed(1)}× the net investment of ${LK(r.net)}`, "plain");
+      });
+      const yrs = Math.max(1, Math.round(Math.max(se.paybackMonths, st.paybackMonths) / 12));
+      sl.addText(`Both options are back to zero in about ${yrs} year${yrs > 1 ? "s" : ""}. Everything after that is savings.`, { x: 7.95, y: 4.55, w: 4.88, h: 0.5, fontFace: F, fontSize: 9.5, color: D.text, margin: 0, valign: "top" });
+    }
+    {
+      const a = LO.se, b = LO.st;
+      const sl = frame("How the", "Loan Works", `The society pays ${PC(a.dp)} upfront. A partner lender funds the remaining ${PC(1 - a.dp)}, repaid in equal monthly EMIs.`,
+        "Indicative loan terms from the loan plan. Final rate, fees and eligibility are set by the lender after document review.");
+      table(sl, 0.5, 1.45, [4.1, 1.95, 1.95], ["Loan structure", "SolarEdge", "String"], [["Project cost incl. GST", RS(a.cost), RS(b.cost)], [`Down payment (${PC(a.dp)})`, RS(a.down), RS(b.down)],
+        { hl: true, cells: [`Loan amount (${PC(1 - a.dp)})`, RS(a.principal), RS(b.principal)] }, [`Processing fee (${PC(a.fee)} + 18% GST)`, RS(a.procFee), RS(b.procFee)],
+        [`Stamp duty (${PC(a.stamp)})`, RS(a.stampDuty), RS(b.stampDuty)], { hl: true, cells: ["Total upfront payment", RS(a.upfront), RS(b.upfront)] },
+        ["Interest rate", `${PC(a.rate)} p.a.`, `${PC(b.rate)} p.a.`], ["Tenor options", "3 / 4 / 5 years", "3 / 4 / 5 years"]], { pillHead: [null, "SolarEdge", "String"], pillColor: [null, D.se, D.cyan] });
+      const covers = a.dayOne >= 0 && b.dayOne >= 0;
+      box(sl, 8.8, 1.45, 4.03, 1.45, covers ? "The subsidy covers the upfront" : "The subsidy returns most of the upfront", [`Upfront payment: ${LK(a.upfront)} (SolarEdge) or ${LK(b.upfront)} (String). Subsidy coming back: `, [LK(se.subsidy)], ". ",
+        covers ? "The society gets more back than it puts in on Day 1." : `That is ${Math.round(se.subsidy / a.upfront * 100)}% of the SolarEdge upfront.`]);
+      box(sl, 8.8, 3.05, 4.03, 1.1, "Savings start from month 1", ["Lower common-area bills begin as soon as the plant is commissioned and pay the EMI."], D.white);
+    }
+    ["se", "st"].forEach((key) => {
+      const o = LO[key], lab = key === "se" ? seLab : stLab, accent = key === "se" ? D.se : D.cyan;
+      const sl = frame(`${lab}:`, "EMI Options", `Loan of ${RS(o.principal)} at ${PC(o.rate)} p.a. Upfront payment in all three cases: ${RS(o.upfront)}.`,
+        "25-yr net gain = 25 years of savings + subsidy – upfront payment – all EMIs. After AMC, insurance and inverter replacement.");
+      const cw = (W - 1 - 0.4) / 3;
+      o.tenors.forEach((t, i) => {
+        const x = 0.5 + i * (cw + 0.2), y = 1.45;
+        sl.addShape(pptx.ShapeType.roundRect, { x, y, w: cw, h: 3.2, rectRadius: 0.06, fill: { color: D.white }, line: { color: D.line, width: 0.75 } });
+        sl.addShape(pptx.ShapeType.rect, { x: x + 0.05, y, w: cw - 0.1, h: 0.06, fill: { color: accent }, line: { color: accent, width: 0 } });
+        sl.addText([{ text: `${t.years}-year loan\n`, options: { bold: true, color: D.blue, fontSize: 14 } }, { text: `${t.n} monthly EMIs`, options: { color: D.muted, fontSize: 9.5 } }], { x: x + 0.2, y: y + 0.18, w: cw - 0.4, h: 0.62, fontFace: F, margin: 0, valign: "top" });
+        sl.addText([{ text: RS(t.emi) + "\n", options: { bold: true, color: D.blue, fontSize: 26 } }, { text: "EMI per month", options: { color: D.muted, fontSize: 9.5 } }], { x: x + 0.2, y: y + 0.85, w: cw - 0.4, h: 0.85, fontFace: F, margin: 0, valign: "top" });
+        [["Monthly saving (Yr 1)", RS(o.monthlySave), D.text, false], ["Left with society", SG(t.left), t.left >= 0 ? D.green : D.red, true], ["Total interest", LK(t.totalInterest), D.text, false], ["25-yr net gain", CR(t.gain25), D.blue, true]]
+          .forEach(([l, v, c, b], j) => {
+            const yy = y + 1.85 + j * 0.31;
+            sl.addText(l, { x: x + 0.2, y: yy, w: cw * 0.6, h: 0.28, fontFace: F, fontSize: 10, color: D.text, bold: j === 1, margin: 0, valign: "middle" });
+            sl.addText(v, { x: x + cw * 0.5, y: yy, w: cw * 0.5 - 0.2, h: 0.28, fontFace: F, fontSize: 10, color: c, bold: b, align: "right", margin: 0, valign: "middle" });
+          });
+      });
+      const ok = o.tenors.every((t) => t.left >= 0);
+      bar(sl, 0.5, 4.9, W - 1, 0.55, ok ? ["In every tenor, the monthly solar saving is ", ["bigger than the EMI"], ", so the plant pays for itself from day one."]
+        : ["With the ", [`${o.tenors.filter((t) => t.left >= 0).map((t) => t.years).join(" and ") || "longest"}-year`], " loan the saving covers the EMI; shorter tenors need a small top-up in the early years."], 12);
+    });
+    {
+      const sl = frame("Let the Sun", "Pay Your EMI", "Each bar is the society's Year-1 monthly saving. Blue goes to the EMI; green stays with the society.",
+        `Year-1 saving at ₹${s.tariff}/unit. Savings grow as tariffs rise, while the EMI stays fixed.`);
+      const x0 = 2.5, bw = 8.2, maxV = Math.max(save.se, save.st, ...LO.se.tenors.map((t) => t.emi), ...LO.st.tenors.map((t) => t.emi)), k = bw / maxV;
+      [["se", "SolarEdge", D.se, 1.38], ["st", "String", "12A9EC", 3.0]].forEach(([key, lab, col, y0]) => {
+        sl.addText([{ text: `${lab}: monthly saving `, options: { color: D.blue } }, { text: RS(save[key]), options: { color: D.blue } }], { x: 0.5, y: y0, w: 8, h: 0.32, fontFace: F, fontSize: 13, bold: true, margin: 0 });
+        LO[key].tenors.forEach((t, i) => {
+          const y = y0 + 0.42 + i * 0.38, emiW = Math.min(t.emi, maxV) * k;
+          sl.addText(`${t.years}-yr EMI`, { x: 0.5, y, w: 1.85, h: 0.3, fontFace: F, fontSize: 10, color: D.text, align: "right", valign: "middle", margin: 0 });
+          sl.addShape(pptx.ShapeType.rect, { x: x0, y, w: emiW, h: 0.3, fill: { color: col }, line: { color: col, width: 0 } });
+          sl.addText(`EMI ${RS(t.emi)}`, { x: x0 + 0.08, y, w: Math.max(1.6, emiW - 0.1), h: 0.3, fontFace: F, fontSize: 9.5, bold: true, color: D.white, valign: "middle", margin: 0 });
+          if (t.left >= 0) {
+            sl.addShape(pptx.ShapeType.rect, { x: x0 + emiW, y, w: Math.max(0.05, t.left * k), h: 0.3, fill: { color: D.greenBar }, line: { color: D.greenBar, width: 0 } });
+            const fits = t.left * k >= 1.05;
+            sl.addText(SG(t.left), { x: fits ? x0 + emiW + 0.06 : x0 + emiW + Math.max(0.05, t.left * k) + 0.08, y, w: fits ? t.left * k - 0.1 : 1.4, h: 0.3, fontFace: F, fontSize: 9.5, bold: true, color: fits ? D.white : D.green, valign: "middle", margin: 0 });
+          } else {
+            sl.addText(`${SG(t.left)} top-up`, { x: x0 + emiW + 0.08, y, w: 2, h: 0.3, fontFace: F, fontSize: 9.5, bold: true, color: D.red, valign: "middle", margin: 0 });
+          }
+        });
+      });
+      const a = LO.se.tenors[0], b = LO.st.tenors[0];
+      bar(sl, 0.5, 4.78, W - 1, 0.62, a.left >= 0 && b.left >= 0
+        ? ["With a 5-year loan, the society keeps ", [RS(a.left)], " (SolarEdge) or ", [RS(b.left)], " (String) every month, even while repaying."]
+        : ["With a 5-year loan, solar savings cover ", [`${Math.round(save.se / a.emi * 100)}%`], " of the SolarEdge EMI and ", [`${Math.round(save.st / b.emi * 100)}%`], " of the String EMI."], 12.5);
+    }
+    {
+      const sl = frame("Day-1", "Money", "What leaves the society's account at the start, and what comes back.",
+        "Subsidy is credited after commissioning and inspection, typically 30–45 days after the commissioning certificate is uploaded on the national portal. Timelines vary by state and DISCOM.");
+      [["se", "SolarEdge", D.se], ["st", "String", D.cyan]].forEach(([key, lab, col], i) => {
+        const o = LO[key], x = 0.5 + i * 6.27, w = 6.06;
+        sl.addShape(pptx.ShapeType.roundRect, { x, y: 1.4, w, h: 2.85, rectRadius: 0.06, fill: { color: D.white }, line: { color: D.line, width: 0.75 } });
+        pill(sl, x + 0.22, 1.58, lab, col);
+        [["Society pays upfront", RS(o.upfront), D.text], ["Subsidy comes back", SG(R.roi[key].subsidy), D.green]].forEach(([l, v, c], j) => {
+          sl.addText(l, { x: x + 0.22, y: 2.0 + j * 0.36, w: 3.5, h: 0.3, fontFace: F, fontSize: 11.5, color: D.text, margin: 0, valign: "middle" });
+          sl.addText(v, { x: x + w - 2.62, y: 2.0 + j * 0.36, w: 2.4, h: 0.3, fontFace: F, fontSize: 11.5, bold: true, color: c, align: "right", margin: 0, valign: "middle" });
+        });
+        sl.addShape(pptx.ShapeType.line, { x: x + 0.22, y: 2.82, w: w - 0.44, h: 0, line: { color: D.line, width: 0.75 } });
+        sl.addText("Net position", { x: x + 0.22, y: 2.92, w: 2.5, h: 0.5, fontFace: F, fontSize: 12, bold: true, color: D.ink, margin: 0, valign: "middle" });
+        sl.addText(SG(o.dayOne), { x: x + w - 3.42, y: 2.88, w: 3.2, h: 0.55, fontFace: F, fontSize: 24, bold: true, color: o.dayOne >= 0 ? D.green : D.red, align: "right", margin: 0, valign: "middle" });
+        sl.addText(o.dayOne >= 0 ? "The society's own money is fully back once the subsidy is credited, and the EMIs are covered by monthly savings."
+          : `The subsidy returns ${Math.round(R.roi[key].subsidy / o.upfront * 100)}% of the upfront; the EMIs are covered by monthly savings.`, { x: x + 0.22, y: 3.5, w: w - 0.44, h: 0.62, fontFace: F, fontSize: 10, color: D.muted, margin: 0, valign: "top" });
+      });
+      const both = LO.se.dayOne >= 0 && LO.st.dayOne >= 0;
+      bar(sl, 0.5, 4.45, W - 1, 0.72, both ? ["In effect, ", `${soc} gets a ${cap} kWp solar plant `, ["without spending its own funds"], ": the subsidy returns the upfront, and solar savings pay the EMIs."]
+        : ["In effect, the subsidy returns most of the upfront and solar savings pay the EMIs, so ", `${soc} keeps its fund almost untouched.`], 12.5);
+    }
+    {
+      const sl = frame("25-Year Cash Position", "with a 5-Year Loan", "The society's running balance: upfront paid, subsidy received, savings in, EMIs out.");
+      const cs = LO.se.cash(60), cst = LO.st.cash(60), yl = cs.map((_, i) => String(i));
+      lineChart(sl, yl, [["SolarEdge", cs.map((v) => Math.round(v / 1e3) / 100)], ["String", cst.map((v) => Math.round(v / 1e3) / 100)]],
+        { x: 0.4, y: 1.4, w: 8.2, h: 4.4, yTitle: "Society cash position (₹ lakh)", freq: 5 });
+      [["se", "SolarEdge"], ["st", "String"]].forEach(([key, lab], i) => {
+        const t = LO[key].tenors[0]; tile(sl, 8.85, 1.9 + i * 1.3, 3.98, 1.12, `${lab} · 25-yr net gain`, CR(t.gain25), `Total loan repayments: ${LK(t.paid)}`, "plain");
+      });
+      const minBal = Math.min(...cs.slice(1), ...cst.slice(1)), turn = cs.findIndex((v, i) => i > 0 && v >= 0);
+      sl.addText(minBal >= 0 ? "The balance stays positive from year 1, even during the loan period." : `The SolarEdge balance turns positive in year ${turn}.`,
+        { x: 8.85, y: 4.55, w: 3.98, h: 0.5, fontFace: F, fontSize: 9.5, color: D.text, margin: 0, valign: "top" });
+    }
+    {
+      const sl = frame("Pay Upfront", "or Take the Loan?", "Both paths make money for the society. The loan trades a little interest for keeping the society fund untouched.",
+        "Net figures are after the subsidy, AMC, insurance and inverter replacement. Loan figures also deduct interest, processing fee and stamp duty.");
+      const L5 = (k) => LO[k].tenors.find((t) => t.n === 60), L3 = (k) => LO[k].tenors.find((t) => t.n === 36);
+      table(sl, 0.5, 1.45, [1.73, 2.12, 2.12, 2.12, 2.12, 2.12], ["Option", "Pay upfront: cash out", "Upfront: 25-yr net savings", "Loan: cash out on Day 1", "5-yr loan: 25-yr net gain", "3-yr loan: 25-yr net gain"],
+        [["SolarEdge", LK(se.post), CR(net25.se), LK(LO.se.upfront), CR(L5("se").gain25), CR(L3("se").gain25)], ["String", LK(st.post), CR(net25.st), LK(LO.st.upfront), CR(L5("st").gain25), CR(L3("st").gain25)]],
+        { headH: 0.62, rowH: 0.44, fontSize: 10.5 });
+      const choose = (x, title, items) => {
+        sl.addShape(pptx.ShapeType.roundRect, { x, y: 3.1, w: 6.06, h: 1.75, rectRadius: 0.06, fill: { color: D.light }, line: { color: "C9D8FB", width: 0.75 } });
+        sl.addText([{ text: title + "\n", options: { bold: true, color: D.blue, fontSize: 12 } }].concat(items.map((t) => ({ text: t, options: { bullet: { code: "25A0" }, color: D.text, fontSize: 11, paraSpaceBefore: 4 } }))),
+          { x: x + 0.22, y: 3.2, w: 5.6, h: 1.55, fontFace: F, margin: 0, valign: "top" });
+      };
+      choose(0.5, "Choose upfront if…", ["The society has a healthy corpus it is happy to deploy", "You want the highest lifetime savings, with no interest cost"]);
+      choose(6.77, "Choose the loan if…", ["The society fund is earmarked for repairs or other projects", "You want savings to cover the EMI, with no special levy on members"]);
+    }
+
+    /* 04 ─ quality (starts with the "Picking your solar plant" slide) */
+    quality.forEach(full);
+
+    /* 05 ─ why now & next steps */
+    divider("05", "Why Now & Next Steps", `What changes if we wait, and how ${soc} can start.`);
+    {
+      const sl = frame(`Why Should ${soc}`, "Go Solar Now?");
+      const cards = [["⏳", `Subsidy ends ${SUBSIDY_END}`, `PM Surya Ghar closes on ${SUBSIDY_END}. ${soc}'s ${RS(RR.subsidy)} subsidy needs installation, inspection and the claim done before then. Terms of any next phase are not yet announced.`],
+        ["📈", "Indian-cell rule is now in force", "Since 1 June 2026, net-metered projects must use panels made with Indian-made (ALMM List-II) cells. Domestic cell supply is tight, which is pushing panel prices up."],
+        ["💸", "Every month of waiting costs", `The plant would save about ${LM(save[rec])} a month. Delaying 6 months gives up roughly ${LM(save[rec] * 6)} in savings.`],
+        ["⚖️", "Future policies may cut savings", "Time-of-Day tariffs and battery storage rules, already in Telangana and under discussion in Maharashtra, could change how solar savings are counted."]];
+      const cw = (W - 1 - 0.6) / 4;
+      cards.forEach(([ic, t, d], i) => {
+        const x = 0.5 + i * (cw + 0.2), y = 1.35;
+        sl.addShape(pptx.ShapeType.roundRect, { x, y, w: cw, h: 3.3, rectRadius: 0.06, fill: { color: D.white }, line: { color: D.line, width: 0.75 } });
+        sl.addShape(pptx.ShapeType.rect, { x: x + 0.05, y, w: cw - 0.1, h: 0.06, fill: { color: D.cyan }, line: { color: D.cyan, width: 0 } });
+        sl.addText(ic, { x: x + 0.18, y: y + 0.2, w: 0.6, h: 0.45, fontSize: 22, margin: 0 });
+        sl.addText([{ text: t + "\n", options: { bold: true, color: D.blue, fontSize: 12.5 } }, { text: d, options: { color: D.text, fontSize: 9.5, paraSpaceBefore: 4 } }], { x: x + 0.18, y: y + 0.72, w: cw - 0.36, h: 2.45, fontFace: F, margin: 0, valign: "top" });
+      });
+      bar(sl, 0.5, 4.88, W - 1, 0.5, ["\"Act now to lock today's price, secure the subsidy and start saving sooner.\""], 12.5);
+    }
+    {
+      const sl = frame("What Is More to", "Going Solar?", "Of a housing society's biggest expenses, common electricity is the one category you can actually cut.");
+      const items = [["Smarter spending", [`About `, [`${LM(save[rec])} a month`], " saved on lifts, pumps and common lighting. Use it to cut monthly maintenance, or to fund CCTV, a gym or a play area."]],
+        ["Smarter returns", ["The plant returns about ", [`${Math.round(RR.xirr * 100)}% a year (XIRR)`], ", far above what society funds earn in a fixed deposit, and keeps paying for 25 years."]],
+        ["Protection from tariff hikes", ["Every unit the roof produces is a unit you do not buy from the grid, so future tariff increases hurt less."]],
+        [`A greener ${soc}`, [`About ${(RR.lifetimeGen / 1e5).toFixed(1)} lakh units of clean power over 25 years, generated on your own rooftops.`]]];
+      items.forEach(([t, d], i) => {
+        const x = 0.5 + (i % 2) * 6.27, y = 1.4 + Math.floor(i / 2) * 1.85, w = 6.06;
+        sl.addShape(pptx.ShapeType.roundRect, { x, y, w, h: 1.65, rectRadius: 0.06, fill: { color: D.white }, line: { color: D.line, width: 0.75 } });
+        sl.addShape(pptx.ShapeType.ellipse, { x: x + 0.22, y: y + 0.2, w: 0.5, h: 0.5, fill: { color: D.cyan }, line: { color: D.cyan, width: 0 } });
+        sl.addText(String(i + 1).padStart(2, "0"), { x: x + 0.22, y: y + 0.2, w: 0.5, h: 0.5, fontFace: F, fontSize: 11, bold: true, color: D.white, align: "center", valign: "middle", margin: 0 });
+        sl.addText(t, { x: x + 0.85, y: y + 0.2, w: w - 1.1, h: 0.5, fontFace: F, fontSize: 14, bold: true, color: D.blue, margin: 0, valign: "middle" });
+        sl.addText(d.map((r) => (typeof r === "string" ? { text: r, options: { color: D.text } } : { text: r[0], options: { color: D.ink, bold: true } })), { x: x + 0.22, y: y + 0.82, w: w - 0.44, h: 0.75, fontFace: F, fontSize: 10.5, margin: 0, valign: "top" });
+      });
+    }
+    {
+      const sl = frame("Your Solar", "Journey", "From purchase order to subsidy credit. Payment milestones are tied to visible progress on site.",
+        `With the loan, the society pays the ${PC(LO.se.dp)} down payment and fees, and the lender releases the balance. Payment terms will be confirmed in the techno-commercial proposal.`);
+      const steps = [["Purchase order", "Committee resolution, PO and advance"], ["Design approval", "Final engineering visit and drawings"], ["Material dispatch", "Panels, inverters and WindPro structures"],
+        ["Installation", wings ? `All ${wings} wings, with safety checks` : "Every rooftop, with safety checks"], ["Commissioning", "Net metering and DISCOM inspection"], ["Subsidy credit", "Claim filed on the national portal"]];
+      const cw = (W - 1) / 6;
+      steps.forEach(([t, d], i) => {
+        const cx = 0.5 + i * cw + cw / 2;
+        sl.addShape(pptx.ShapeType.ellipse, { x: cx - 0.24, y: 1.35, w: 0.48, h: 0.48, fill: { color: D.cyan }, line: { color: D.cyan, width: 0 } });
+        sl.addText(String(i + 1), { x: cx - 0.24, y: 1.35, w: 0.48, h: 0.48, fontFace: F, fontSize: 13, bold: true, color: D.white, align: "center", valign: "middle", margin: 0 });
+        sl.addText([{ text: t + "\n", options: { bold: true, color: D.blue, fontSize: 11.5 } }, { text: d, options: { color: D.muted, fontSize: 9 } }], { x: cx - cw / 2 + 0.05, y: 1.92, w: cw - 0.1, h: 0.85, fontFace: F, align: "center", margin: 0, valign: "top" });
+      });
+      sl.addShape(pptx.ShapeType.line, { x: 0.5, y: 2.92, w: W - 1, h: 0, line: { color: D.line, width: 1 } });
+      sl.addText("Payment milestones (if paying upfront)", { x: 0.5, y: 3.05, w: 8, h: 0.35, fontFace: F, fontSize: 13, bold: true, color: D.blue, margin: 0 });
+      const ms = (s.po && s.po.milestones) || E.PO_MILESTONES.map(([pct, name]) => ({ pct, name }));
+      const nice = (n) => { const t = String(n).replace(/^At the time of /i, "").replace(/^Pre-dispatch of /i, "Before dispatch of "); return (t.charAt(0).toUpperCase() + t.slice(1).toLowerCase()).replace(/\bpo\b/g, "PO"); };
+      const mw = (W - 1 - 0.15 * (ms.length - 1)) / ms.length;
+      ms.forEach((m, i) => {
+        const x = 0.5 + i * (mw + 0.15);
+        sl.addShape(pptx.ShapeType.roundRect, { x, y: 3.5, w: mw, h: 1.1, rectRadius: 0.06, fill: { color: D.light }, line: { color: "C9D8FB", width: 0.75 } });
+        sl.addText([{ text: `${Math.round(m.pct * 1000) / 10}%\n`, options: { bold: true, color: D.blue, fontSize: 20 } }, { text: nice(m.name), options: { color: D.text, fontSize: 9 } }], { x: x + 0.08, y: 3.55, w: mw - 0.16, h: 1.0, fontFace: F, align: "center", margin: 0, valign: "middle" });
+      });
+    }
+    {
+      const sl = pptx.addSlide(); blueBg(sl); logoWhite(sl, W - 2.6, 0.55, 1.75);
+      sl.addText([{ text: "Next ", options: { color: D.white } }, { text: "Steps", options: { color: D.cyan } }], { x: 0.65, y: 0.7, w: 8, h: 0.8, fontFace: F, fontSize: 32, bold: true, margin: 0 });
+      const st3 = [[["Committee chooses the inverter: "], ["SolarEdge", 1], [" or "], ["String", 1]], [["Choose how to pay: "], ["upfront", 1], [", or a "], ["3, 4 or 5-year loan", 1]],
+        [["Present to the full society / AGM. We are happy to attend and answer questions"]], [["Issue the PO and start, so commissioning and the subsidy claim finish "], [`before ${SUBSIDY_END}`, 1]]];
+      st3.forEach((runs, i) => {
+        const y = 1.8 + i * 0.62;
+        sl.addShape(pptx.ShapeType.ellipse, { x: 0.65, y, w: 0.42, h: 0.42, fill: { color: D.cyan }, line: { color: D.cyan, width: 0 } });
+        sl.addText(String(i + 1), { x: 0.65, y, w: 0.42, h: 0.42, fontFace: F, fontSize: 12, bold: true, color: D.white, align: "center", valign: "middle", margin: 0 });
+        sl.addText(runs.map(([t, b]) => ({ text: t, options: { bold: !!b, color: D.white } })), { x: 1.25, y: y - 0.05, w: 6.6, h: 0.52, fontFace: F, fontSize: 11.5, margin: 0, valign: "middle" });
+      });
+      sl.addShape(pptx.ShapeType.roundRect, { x: 8.45, y: 2.55, w: 4.0, h: 2.0, rectRadius: 0.08, fill: { color: D.white }, line: { color: D.white, width: 0 } });
+      sl.addText([{ text: "YOUR SOLARSQUARE CONTACT\n", options: { color: D.cyan, bold: true, fontSize: 8.5, charSpacing: 1 } }, { text: s.sign.name + "\n", options: { color: D.blue, bold: true, fontSize: 16 } },
+        { text: s.sign.designation.replace("Manager CHS", "Manager – CHS") + "\n\n", options: { color: D.muted, fontSize: 9 } }, { text: `📞 ${s.sign.phone}\n✉️ ${s.sign.email}\n🌐 solarsquare.in`, options: { color: D.text, fontSize: 10 } }],
+        { x: 8.7, y: 2.68, w: 3.6, h: 1.8, fontFace: F, margin: 0, valign: "top" });
+      footBar(sl, true);
+    }
+    {
+      const sl = pptx.addSlide(); sl.background = { color: D.vivid };
+      const pw = W * 0.55;
+      if (img.rp_aerial) sl.addImage({ data: img.rp_aerial.data, x: 0, y: 0, w: pw, h: H, sizing: { type: "cover", w: pw, h: H } });
+      logoWhite(sl, pw + 0.75, 2.0, 2.1);
+      sl.addText("Thank You", { x: pw + 0.75, y: 3.55, w: W - pw - 1.2, h: 0.8, fontFace: F, fontSize: 36, bold: true, color: D.white, margin: 0 });
+      sl.addText(`Let's power ${soc} with the sun.`, { x: pw + 0.75, y: 4.35, w: W - pw - 1.2, h: 0.4, fontFace: F, fontSize: 12, color: "DDE3FF", margin: 0 });
+      sl.addText("#HarGharSolar", { x: pw + 0.75, y: 4.9, w: 4, h: 0.4, fontFace: F, fontSize: 13, bold: true, color: D.cyan, margin: 0 });
+    }
+    pptx.title = `${soc} – Solar Proposal (SolarEdge ₹${s.seRate} · String ₹${s.strRate})`;
+    return pptx;
+  }
+
+  root.buildComparisonDeck = buildComparisonDeck; root.buildLoanDeck = buildLoanDeck; root.buildOpexDeck = buildOpexDeck; root.buildLoanProposalDeck = buildLoanProposalDeck;
   root.buildDeck = buildDeck;
-  if (typeof module !== "undefined" && module.exports) { module.exports = buildDeck; module.exports.buildComparisonDeck = buildComparisonDeck; module.exports.buildLoanDeck = buildLoanDeck; module.exports.buildOpexDeck = buildOpexDeck; }
+  if (typeof module !== "undefined" && module.exports) { module.exports = buildDeck; module.exports.buildComparisonDeck = buildComparisonDeck; module.exports.buildLoanDeck = buildLoanDeck; module.exports.buildOpexDeck = buildOpexDeck; module.exports.buildLoanProposalDeck = buildLoanProposalDeck; }
 })(typeof globalThis !== "undefined" ? globalThis : this);

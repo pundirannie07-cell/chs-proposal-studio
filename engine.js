@@ -293,7 +293,8 @@
     society: "", location: "", capacity: 0, acCapacity: 0, modules: 0, moduleWp: 540, seGen: 0, strGen: 0, ghi: 0, shading: 0,
     seRate: 0, strRate: 0, tariff: 0, proposalDate: E.isoDate(new Date()), structure: "WindPro Mount – 8 ft elevated",
     optimizerWarranty: 12, amc: 1000, subsidyPerKw: 18000, deg1: 0.02, deg2: 0.0095,
-    variant: "se", dp: 0.10, zipTenure: 36, loanRate: 0, loanTenure: 36, loanDp: 0.10, subsidyMonth: 5,
+    variant: "se", dp: 0.10, zipTenure: 36, loanRate: 0, loanTenure: 36, loanDp: 0.20, loanFee: 0.01, loanStamp: 0.003, subsidyMonth: 5,
+    wings: 0, wingNames: "",
     panelBrand: "Premier Energies", inverterBrand: "SolarEdge",
     sign: { name: "Ananya Pundir", designation: "Business Development Manager CHS", phone: "8657060764", email: "ananya.pundir@solarsquare.in" },
     po: {
@@ -1235,6 +1236,30 @@
 
     [sum, scw, qt, pr, rf, me].forEach((ws) => { ws.pageSetup = { orientation: "landscape", fitToPage: true, fitToWidth: 1, fitToHeight: 0, paperSize: 9 }; });
     return wb;
+  };
+
+  /* ───────────── loan options for the proposal deck (Royal Park template) ─────────────
+     Down payment + processing fee (with 18% GST) + stamp duty up front; the rest is a reducing-balance loan.
+     25-yr net gain = 25 years of savings (after AMC, insurance, inverter replacement) + subsidy − upfront − all EMIs. */
+  E.LOAN_TENORS = [60, 48, 36];
+  E.loanOptions = (s, R) => {
+    const rate = R.loan.rate, dp = s.loanDp === undefined ? 0.2 : s.loanDp, fee = s.loanFee === undefined ? 0.01 : s.loanFee, stamp = s.loanStamp === undefined ? 0.003 : s.loanStamp;
+    const subYear = Math.max(1, Math.ceil((s.subsidyMonth || 5) / 12)), out = {};
+    for (const k of ["se", "st"]) {
+      const r = R.roi[k], cost = r.post, down = cost * dp, principal = cost - down, procFee = principal * fee * 1.18, stampDuty = principal * stamp;
+      const upfront = down + procFee + stampDuty, monthlySave = r.y1Savings / 12, i = rate / 12;
+      const tenors = E.LOAN_TENORS.map((n) => {
+        const emi = principal > 0 ? (i ? principal * i * Math.pow(1 + i, n) / (Math.pow(1 + i, n) - 1) : principal / n) : 0, paid = emi * n;
+        return { n, years: n / 12, emi, paid, totalInterest: paid - principal, left: monthlySave - emi, gain25: r.lifetime + r.subsidy - upfront - paid };
+      });
+      const cash = (n) => {
+        const t = tenors.find((x) => x.n === n) || tenors[0]; let bal = -upfront; const pts = [bal];
+        for (let y = 1; y <= 25; y++) { const months = Math.max(0, Math.min(12, t.n - (y - 1) * 12)); bal += r.rows[y].M - t.emi * months + (y === subYear ? r.subsidy : 0); pts.push(bal); }
+        return pts;
+      };
+      out[k] = { cost, down, principal, procFee, stampDuty, upfront, rate, dp, fee, stamp, monthlySave, tenors, cash, dayOne: r.subsidy - upfront };
+    }
+    return out;
   };
 
   root.Engine = E;
