@@ -1343,7 +1343,7 @@ const nm = () => E.safeName(S.society);
 const DOCS = [
   { id: "proposal", desc: "Branded techno-commercial offer", label: "Techno-commercial proposal", ext: "docx", file: () => `TC_Proposal_${nm()}.docx`, dir: "01_Proposal" },
   { id: "deck", desc: "Society pitch with live charts", label: "Society pitch deck", ext: "pptx", file: () => `${nm()}_Society_Deck.pptx`, dir: "02_Decks" },
-  { id: "loanDeck", desc: "Royal Park template: design, EMI options, 25-yr cash", label: "Loan proposal deck", ext: "pptx", file: () => `${nm()}_Solar_Proposal_SE${S.seRate}_String${S.strRate}.pptx`, dir: "02_Decks" },
+  { id: "loanDeck", desc: "Full proposal: design, EMI options, 25-yr cash", label: "Loan proposal deck", ext: "pptx", file: () => `${nm()}_Solar_Proposal_SE${S.seRate}_String${S.strRate}.pptx`, dir: "02_Decks" },
   { id: "opexDeck", desc: "Zero-investment plan vs CAPEX, ZIP, loan", label: "OPEX plan deck", ext: "pptx", file: () => `${nm()}_OPEX_Plan.pptx`, dir: "02_Decks" },
   { id: "comparison", label: "Vendor comparison deck", ext: "pptx", file: () => `${nm()}_Vendor_Comparison.pptx`, dir: "07_Vendor_Comparison",
     avail: () => competitors().length > 0, desc: () => { const n = competitors().length; return n ? `13 slides: SolarSquare vs ${n} quote${n > 1 ? "s" : ""}` : "Add a competitor in step 3"; } },
@@ -1367,7 +1367,7 @@ async function deckImgs(keys) {
 }
 let designCache = { key: null, imgs: [] };
 async function designImgs(allIfNone) {
-  // the loan proposal deck shows every design page when none are ticked, like the Royal Park template
+  // the loan proposal deck shows every design page when none are ticked, like the proposal template
   const pages = selectedPages.size || !allIfNone || !pdfDoc ? [...selectedPages].sort((a, b) => a - b) : Array.from({ length: pdfDoc.numPages }, (_, i) => i + 1);
   const key = (pdfFile ? pdfFile.name : "") + "|" + pages.join(",");
   if (designCache.key === key) return designCache.imgs;

@@ -1238,7 +1238,7 @@
     return wb;
   };
 
-  /* ───────────── loan options for the proposal deck (Royal Park template) ─────────────
+  /* ───────────── loan options for the loan proposal deck ─────────────
      Down payment + processing fee (with 18% GST) + stamp duty up front; the rest is a reducing-balance loan.
      25-yr net gain = 25 years of savings (after AMC, insurance, inverter replacement) + subsidy − upfront − all EMIs. */
   E.LOAN_TENORS = [60, 48, 36];

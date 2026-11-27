@@ -709,7 +709,7 @@
   }
 
 
-  /* ───────────── Loan proposal deck: the Royal Park template, rebuilt for any society ─────────────
+  /* ───────────── Loan proposal deck: the CHS loan-proposal template, rebuilt for any society ─────────────
      assets: { img: {logo, logo_white, rp_aerial, rp_wide}, design: [{data,w,h,page}], pitch: {p02: {data,w,h}, ...} } */
   function buildLoanProposalDeck(PptxGenJS, s, R, assets) {
     const pptx = new PptxGenJS();
