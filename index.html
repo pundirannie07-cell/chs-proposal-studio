@@ -3,9 +3,9 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="description" content="Upload a SolarSquare design PDF and download the full housing-society proposal pack: proposal, pitch, comparison, loan and OPEX decks, ROI, CAPEX vs ZIP and loan workbooks, PO and MoM.">
+<meta name="description" content="Upload a SolarSquare design PDF and download the full housing-society proposal pack: proposal, pitch, comparison, loan and OPEX decks, ROI and CAPEX vs ZIP workbooks, PO, MoM and a PM Surya Ghar subsidy tracker.">
 <meta property="og:title" content="CHS Proposal Studio">
-<meta property="og:description" content="Upload a SolarSquare design PDF and download the full housing-society proposal pack: proposal, pitch, comparison, loan and OPEX decks, ROI, CAPEX vs ZIP and loan workbooks, PO and MoM.">
+<meta property="og:description" content="Upload a SolarSquare design PDF and download the full housing-society proposal pack: proposal, pitch, comparison, loan and OPEX decks, ROI and CAPEX vs ZIP workbooks, PO, MoM and a PM Surya Ghar subsidy tracker.">
 <meta property="og:image" content="thumb.jpg">
 <meta name="robots" content="noindex">
 <link rel="icon" type="image/png" href="assets/deck/logo.png">
@@ -116,9 +116,9 @@ main { min-width: 0; padding: 24px 28px 48px }
 main > * { max-width: 940px }
 
 /* ── step banner (the one loud element) ── */
-.banner { position: relative; overflow: hidden; border-radius: 20px; min-height: 184px; margin-bottom: 16px; border: 1px solid var(--line-2);
-  background: linear-gradient(100deg, rgba(8, 14, 80, .92) 0%, rgba(8, 14, 80, .6) 46%, rgba(8, 14, 80, .22) 100%), var(--ban, none) center / cover no-repeat #101a7a; display: flex; align-items: flex-end }
-.banner .shade { width: 100%; padding: 24px 26px; display: flex; justify-content: space-between; align-items: flex-end; gap: 18px; color: #ffffff }
+.banner { position: relative; overflow: hidden; border-radius: 20px; min-height: 184px; margin-bottom: 16px; border: 1px solid var(--line-2); flex-direction: column; justify-content: flex-end;
+  background: linear-gradient(100deg, rgba(8, 14, 80, .92) 0%, rgba(8, 14, 80, .6) 46%, rgba(8, 14, 80, .22) 100%), var(--ban, none) center / cover no-repeat #101a7a; display: flex; align-items: stretch }
+.banner .shade { width: 100%; padding: 24px 26px 14px; display: flex; justify-content: space-between; align-items: flex-end; gap: 18px; color: #ffffff }
 .banner .kick { font-size: 12.5px; color: #7be0ff; font-weight: 500 }
 .banner h1 { font-family: var(--serif); font-weight: 400; font-size: clamp(32px, 3.6vw, 44px); line-height: 1.02; letter-spacing: -.015em; margin: 6px 0 8px }
 .banner p { margin: 0; font-size: 14px; line-height: 1.5; color: #dfe6ff; max-width: 56ch }
@@ -194,7 +194,7 @@ input.switch:checked { background: var(--sel); border-color: var(--sel) } input.
 .choice button[aria-pressed="true"], .plan[aria-pressed="true"] { border-color: color-mix(in srgb, var(--hi) 60%, transparent); background: linear-gradient(180deg, var(--hi-soft), var(--sel-soft)); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .1) }
 .choice b, .plan b { font-size: 13.5px; font-weight: 600 } .choice small, .plan small { font-size: 12px; color: var(--mute); line-height: 1.45 }
 .choice .lab { font-size: 12.5px; color: var(--ink-2); font-weight: 500; margin: 16px 0 0 }
-.plans { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin-bottom: 16px }
+.plans { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-bottom: 16px }
 .plan .ico { width: 32px; height: 32px; border-radius: 9px; display: grid; place-items: center; background: var(--wash-2); margin-bottom: 8px }
 .plan .ico svg { width: 16px; height: 16px } .plan .amt { margin-top: 10px; font-family: var(--serif); font-size: 22px; line-height: 1.1; color: var(--hi); font-variant-numeric: tabular-nums }
 .plan-fields { margin-bottom: 14px }
@@ -350,6 +350,53 @@ a.btn[aria-disabled="true"] { opacity: .5; pointer-events: none }
   #phoneBtn, .phone-dock { display: none !important }
 }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important } }
+
+/* ── inverter options: one or both ── */
+#variantSeg button { position: relative; padding-right: 46px }
+#variantSeg button::after { content: ""; position: absolute; top: 14px; right: 14px; width: 20px; height: 20px; border-radius: 6px; border: 1.5px solid var(--line-2); display: grid; place-items: center; font-size: 12px; font-weight: 700; line-height: 1 }
+#variantSeg button[aria-pressed="true"]::after { content: "✓"; background: var(--hi); border-color: var(--hi); color: var(--hi-ink) }
+.opt-lab { font-size: 12.5px; color: var(--ink-2); font-weight: 500; margin: 18px 0 -6px }
+
+/* ── PM Surya Ghar strip, live on every step ── */
+.substrip { display: flex; align-items: center; gap: 10px 14px; flex-wrap: wrap; margin: 0 26px 20px; padding: 9px 10px 9px 14px; border-radius: 14px; background: rgba(8, 14, 80, .76); border: 1px solid rgba(255, 255, 255, .18); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); color: #ffffff; font-size: 12.5px }
+.substrip .sk { color: #7be0ff; font-weight: 600; white-space: nowrap }
+.substrip .dots { display: flex; gap: 4px; align-items: center }
+.substrip .dots i { width: 16px; height: 6px; border-radius: 3px; background: rgba(255, 255, 255, .22) }
+.substrip .dots i.done { background: #3ee0a2 } .substrip .dots i.now { background: #3fd0ff; box-shadow: 0 0 10px rgba(63, 208, 255, .85) }
+.substrip .st { flex: 1; min-width: 180px; color: #dfe6ff; overflow-wrap: anywhere } .substrip .st b { color: #ffffff; font-weight: 600 }
+.substrip button, .substrip a { font: inherit; font-size: 12px; font-weight: 600; color: #ffffff; background: rgba(255, 255, 255, .12); border: 1px solid rgba(255, 255, 255, .24); border-radius: 999px; padding: 5px 12px; cursor: pointer; text-decoration: none; white-space: nowrap }
+.substrip button:hover, .substrip a:hover { background: rgba(255, 255, 255, .22) }
+
+/* ── subsidy tracker ── */
+.subtop { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin-bottom: 16px }
+.subtop > div { border: 1px solid var(--line); border-radius: 14px; padding: 12px 14px; background: var(--wash); min-width: 0 }
+.subtop span { font-size: 12px; color: var(--mute) } .subtop b { display: block; font-family: var(--serif); font-weight: 400; font-size: 24px; line-height: 1.15; margin-top: 2px; overflow-wrap: anywhere }
+.stages { list-style: none; margin: 16px 0 0; padding: 0; display: grid; gap: 8px }
+.stages li { display: grid; grid-template-columns: 32px minmax(0, 1fr) 160px auto; gap: 12px; align-items: center; padding: 12px 14px; border-radius: 14px; border: 1px solid var(--line); background: var(--wash) }
+.stages li.done { border-color: color-mix(in srgb, var(--mint) 32%, transparent) }
+.stages li.now { border-color: color-mix(in srgb, var(--hi) 60%, transparent); background: linear-gradient(180deg, var(--hi-soft), var(--sel-soft)) }
+.stages li.next { border-style: dashed; border-color: var(--line-2) }
+.stages .n { width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; font-weight: 700; font-size: 13px; background: var(--wash-2); color: var(--mute); border: 1px solid var(--line-2) }
+.stages li.done .n { background: var(--mint); color: #061048; border-color: var(--mint) } .stages li.now .n { background: var(--hi); color: var(--hi-ink); border-color: var(--hi) }
+.stages b { font-size: 13.5px; font-weight: 600 } .stages small { display: block; font-size: 12px; color: var(--mute); margin-top: 2px; line-height: 1.4 }
+.stages .who { display: block; font-size: 11px; color: var(--sel); font-weight: 600; margin-top: 4px }
+.stages .inp input:disabled { opacity: .45 }
+
+/* ── live deck preview (HTML copies of the loan deck slides; sizes in container units so they scale) ── */
+.pv { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px }
+.pv.one { grid-template-columns: minmax(0, 1fr); max-width: 640px }
+.pv figure { margin: 0; min-width: 0 } .pv figcaption { font-size: 12px; color: var(--mute); margin-top: 6px }
+.slide16 { container-type: inline-size; aspect-ratio: 16 / 9; position: relative; overflow: hidden; border-radius: 8px; background: #ffffff; color: #2c2c3a; border: 1px solid var(--line); box-shadow: 0 10px 28px rgba(2, 6, 40, .3); cursor: zoom-in; font-family: var(--font); line-height: 1.2 }
+.slide16 > div { position: absolute; overflow: hidden }
+.slide16 img, #viewerB .slide16 img { display: block; max-width: none; max-height: none; margin: 0; border-radius: 0 }
+.slide16 .nw { white-space: nowrap; text-overflow: ellipsis }
+#viewerB .slide16 { cursor: default; max-width: 100% }
+
+@media (max-width: 860px) {
+  .substrip { margin: 0 20px 16px }
+  .subtop { grid-template-columns: minmax(0, 1fr) }
+  .stages li { grid-template-columns: 30px minmax(0, 1fr) auto } .stages li .inp { grid-column: 2 / -1; grid-row: 2 }
+}
 </style>
 </head>
 <body>
@@ -416,6 +463,13 @@ a.btn[aria-disabled="true"] { opacity: .5; pointer-events: none }
         </div>
         <div class="live"><span class="pulse" aria-hidden="true"></span><div><span>Net after subsidy</span><strong id="bnNet">–</strong></div></div>
       </div>
+      <div class="substrip" id="bnSub">
+        <span class="sk">PM Surya Ghar subsidy</span>
+        <span class="dots" id="bnSubDots" aria-hidden="true"></span>
+        <span class="st" id="bnSubTxt">Not started</span>
+        <button type="button" data-panel-link="subsidy">Track</button>
+        <a href="https://pmsuryaghar.gov.in/#/" target="_blank" rel="noopener" title="PM Surya Ghar: Muft Bijli Yojana national portal">Portal ↗</a>
+      </div>
     </section>
 
     <div class="notice" id="exampleBanner">
@@ -455,20 +509,19 @@ a.btn[aria-disabled="true"] { opacity: .5; pointer-events: none }
       <div class="card" id="rates">
         <div class="card-h"><div><h2>Rates and tariff</h2><p>Use the society's MSEDCL slab. Charts and the PO update as you type.</p></div><span class="state" data-state="rates"></span></div>
         <div class="fields" data-group="price"></div>
-        <div class="choice" id="variantSeg" role="group" aria-label="Option used for the PO, CAPEX vs ZIP and loan sheets">
-          <button type="button" data-v="se"><b>SolarEdge with optimisers</b><small id="vdSe">Used on the PO, CAPEX vs ZIP and loan sheets</small></button>
+        <p class="opt-lab">Options in the PO and CAPEX vs ZIP model: pick one, or both for a PO and a model for each</p>
+        <div class="choice" id="variantSeg" role="group" aria-label="Options in the PO and CAPEX vs ZIP model">
+          <button type="button" data-v="se"><b>SolarEdge with optimisers</b><small id="vdSe">In the PO and CAPEX vs ZIP model</small></button>
           <button type="button" data-v="str"><b>String inverter</b><small id="vdStr">Lower upfront cost</small></button>
         </div>
       </div>
       <div class="card" id="finance">
-        <div class="card-h"><div><h2>How the society pays</h2><p>All three plans go into the pack. Pick one to edit its terms.</p></div><span class="state" data-state="finance"></span></div>
+        <div class="card-h"><div><h2>How the society pays</h2><p>Both plans go into the pack. Pick one to edit its terms. Loans of 3, 4 and 5 years are in the loan proposal deck on fixed terms: 20% down, 1% fee + GST, 0.3% stamp duty.</p></div><span class="state" data-state="finance"></span></div>
         <div class="plans" id="plans" role="group" aria-label="Payment plan to edit">
           <button class="plan" type="button" data-plan="zip"><span class="ico" style="color:var(--hi)"><svg class="i"><use href="#i-zip"/></svg></span><b>ZIP, SolarSquare EMI</b><small>Down payment, then a flat-rate EMI from the SolarSquare table.</small><span class="amt" id="plZip">–</span></button>
-          <button class="plan" type="button" data-plan="loan"><span class="ico" style="color:var(--sel)"><svg class="i"><use href="#i-bank"/></svg></span><b>Bank loan</b><small>Reducing-balance EMI. Leave the rate blank for the table default.</small><span class="amt" id="plLoan">–</span></button>
           <button class="plan" type="button" data-plan="opex"><span class="ico" style="color:var(--mint)"><svg class="i"><use href="#i-clock"/></svg></span><b>Zero-investment OPEX</b><small>A fixed ₹/unit for solar units only. The plant transfers after the term.</small><span class="amt" id="plOpex">–</span></button>
         </div>
         <div class="fields plan-fields" data-group="zip" data-plan-fields="zip"></div>
-        <div class="fields plan-fields" data-group="loan" data-plan-fields="loan"></div>
         <div class="fields plan-fields" data-group="opex" data-plan-fields="opex"></div>
         <div class="fields" data-group="common"></div>
         <details class="adv"><summary>Model assumptions</summary><div class="fields" data-group="model"></div></details>
@@ -503,6 +556,10 @@ a.btn[aria-disabled="true"] { opacity: .5; pointer-events: none }
 
     <!-- 4 · Deck & proof -->
     <section class="panel" id="p-deck" data-panel="deck">
+      <div class="card" id="preview">
+        <div class="card-h"><div><h2>Loan proposal deck, live</h2><p>The cover, the at-a-glance page and the subsidy slide, redrawn as you type. Click a slide to see it large.</p></div></div>
+        <div class="pv" id="pvDeck"></div>
+      </div>
       <div class="card" id="slides">
         <div class="card-h"><div><h2>SolarSquare brand slides</h2><p>Placed between the society's own slides: snapshot, generation, structures, SolarEdge vs String, CAPEX, ZIP, loan, milestones and warranty.</p></div><span class="state" data-state="slides"></span></div>
         <div class="chips" id="brandChips"></div>
@@ -515,6 +572,10 @@ a.btn[aria-disabled="true"] { opacity: .5; pointer-events: none }
       <div class="card" id="library">
         <div class="card-h"><div><h2>Proof for the committee</h2><p>Answers "why you and not the cheaper quote". Switched-on items go into the deck, the ZIP and the email.</p></div><span class="state" data-state="library"></span></div>
         <ul class="toggles">
+          <li><img src="assets/usp/u01.jpg" alt="" style="object-position:top"><div><b>USP document for societies</b><span>10 pages on why societies choose SolarSquare. Deck slides and the PDF.</span></div>
+            <button class="linkbtn" type="button" data-preview="imgs|assets/usp/u01.jpg,assets/usp/u02.jpg,assets/usp/u03.jpg,assets/usp/u04.jpg,assets/usp/u05.jpg,assets/usp/u06.jpg,assets/usp/u07.jpg,assets/usp/u08.jpg,assets/usp/u09.jpg,assets/usp/u10.jpg|USP document for societies">Preview</button><input type="checkbox" class="switch" data-lib="usp" aria-label="Include the USP document"></li>
+          <li><img src="assets/media/ref_silvercrest.jpg" alt="" style="object-position:top"><div><b>What societies say: Silver Crest CHS</b><span>Reference letter, 135 kW, Kamothe, Navi Mumbai. A deck slide and the PDF.</span></div>
+            <button class="linkbtn" type="button" data-preview="imgs|assets/media/ref_silvercrest.jpg|Silver Crest CHS reference letter">Preview</button><input type="checkbox" class="switch" data-lib="letter" aria-label="Include the Silver Crest reference letter"></li>
           <li><img src="assets/media/sve_poster.jpg" alt=""><div><b>String vs SolarEdge explainer</b><span>Video, 1:05. Shading demo, 98 vs 80 units.</span></div>
             <button class="linkbtn" type="button" data-preview="video|assets/media/string_vs_solaredge.mp4|String vs SolarEdge explainer">Preview</button><input type="checkbox" class="switch" data-lib="sve" aria-label="Include the String vs SolarEdge explainer"></li>
           <li><img src="assets/media/mahi_poster.jpg" alt=""><div><b>Solar School with MahiCool</b><span>Brand film, 0:20. "Sahi solar = pura system".</span></div>
@@ -609,6 +670,32 @@ a.btn[aria-disabled="true"] { opacity: .5; pointer-events: none }
       </div>
     </section>
 
+    <!-- 8 · Subsidy tracker -->
+    <section class="panel" id="p-subsidy" data-panel="subsidy">
+      <div class="card" id="subsidy">
+        <div class="card-h"><div><h2>PM Surya Ghar subsidy</h2><p>Tick each stage as it happens on the national portal. The strip at the top of every step, the loan proposal deck and the Google Sheet all follow it.</p></div><span class="state" data-state="subsidy"></span></div>
+        <div class="subtop">
+          <div><span>Subsidy for this society</span><b id="subAmt">–</b></div>
+          <div><span>Stage</span><b id="subNow">Not started</b></div>
+          <div><span>Next step</span><b id="subNext">–</b></div>
+        </div>
+        <div class="fields">
+          <div class="f"><label for="subApp">Portal application no.</label><div class="inp"><input id="subApp" type="text" autocomplete="off" placeholder="From pmsuryaghar.gov.in"></div></div>
+          <div class="f"><label for="subCons">Electricity consumer no.</label><div class="inp"><input id="subCons" type="text" autocomplete="off" placeholder="On the society's MSEDCL bill"></div></div>
+        </div>
+        <ol class="stages" id="subStages"></ol>
+        <div class="row" style="margin-top:14px">
+          <a class="btn primary sm" href="https://pmsuryaghar.gov.in/#/" target="_blank" rel="noopener">Open pmsuryaghar.gov.in</a>
+          <button class="btn sm" id="subSync" type="button"><svg class="i"><use href="#i-up"/></svg>Sync to the sheet</button>
+          <span class="status" id="subStatus"></span>
+        </div>
+      </div>
+      <div class="card">
+        <div class="card-h"><div><h2>The subsidy slide, live</h2><p>Exactly what the loan proposal deck shows the committee today.</p></div></div>
+        <div class="pv one" id="pvSub"></div>
+      </div>
+    </section>
+
     <div class="pnav" id="pnav"></div>
     <footer class="note"><svg class="i"><use href="#i-lock"/></svg><span>Everything is built in your browser. Nothing you type leaves it, except notes or PDF text you choose to send to Claude.</span></footer>
   </main>
@@ -639,7 +726,6 @@ a.btn[aria-disabled="true"] { opacity: .5; pointer-events: none }
       <div class="seg" role="tablist" id="chartTabs" aria-label="Chart">
         <button type="button" role="tab" data-c="cum" aria-selected="true">Payback</button>
         <button type="button" role="tab" data-c="fin" aria-selected="false">CAPEX/ZIP</button>
-        <button type="button" role="tab" data-c="loan" aria-selected="false">Loan</button>
         <button type="button" role="tab" data-c="opt" aria-selected="false">All 4</button>
       </div>
       <div class="chartbox"><canvas id="chMain" aria-label="Chart"></canvas></div>
@@ -666,6 +752,7 @@ a.btn[aria-disabled="true"] { opacity: .5; pointer-events: none }
     <h4 id="phNet">–</h4>
     <p id="phNote">Net after subsidy</p>
     <div class="pp"><b id="phPlan">ZIP</b><span id="phPlanN"></span></div>
+    <div class="pp"><b>PM Surya Ghar</b><span id="phSubN"></span></div>
     <button class="cta" id="phGen" type="button">Generate the pack</button>
   </div>
 </div>
@@ -720,6 +807,9 @@ if (savedSign) S.sign = { ...S.sign, ...savedSign };
 const draft = store.get("ps.draft");
 if (draft && draft.society !== undefined) { S = deepMerge(E.defaults(), draft); if (savedSign) S.sign = { ...S.sign, ...savedSign }; }
 if (!S.po.milestones || S.po.milestones.length !== 6) S.po.milestones = E.PO_MILESTONES.map(([p, n]) => ({ pct: p, name: n }));
+// Loans run on fixed terms (20% down, 1% fee + GST, 0.3% stamp duty, table rate); older drafts may carry edited bank-loan values.
+function fixState(s) { Object.assign(s, { loanDp: 0.2, loanFee: 0.01, loanStamp: 0.003, loanRate: 0 }); if (!s.sub || typeof s.sub !== "object") s.sub = { stage: 0, dates: {}, appNo: "", consumerNo: "" }; if (!s.sub.dates) s.sub.dates = {}; return s; }
+fixState(S); if (S.both) S.variant = "se";
 const SRC = {}; // field -> "pdf" | "filename" | "claude"
 let pdfDoc = null, pdfFile = null, pdfText = "", selectedPages = new Set(), momOverride = null;
 const esc = (t) => String(t ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
@@ -759,11 +849,6 @@ const F = {
   ],
   zip: [
     ["dp", "ZIP down payment", "num", { u: "%", scale: 100, step: 1 }], ["zipTenure", "ZIP EMI tenure", "sel", { opts: [6, 12, 18, 24, 36, 60].map((x) => [x, x + " months"]) }],
-  ],
-  loan: [
-    ["loanDp", "Loan down payment", "num", { u: "%", scale: 100, step: 1 }], ["loanRate", "Loan interest (reducing)", "num", { u: "% p.a.", scale: 100, step: 0.1, hint: "Blank = table default" }],
-    ["loanTenure", "Loan tenure", "num", { u: "months", step: 6, hint: "For the amortization sheet; the deck shows 3, 4 and 5 years" }],
-    ["loanFee", "Processing fee", "num", { u: "% + 18% GST", scale: 100, step: 0.1 }], ["loanStamp", "Stamp duty", "num", { u: "%", scale: 100, step: 0.05 }],
   ],
   common: [["subsidyMonth", "Subsidy credited in month", "num", { u: "month", step: 1, hint: "When the government subsidy reaches the society" }]],
   opex: [
@@ -815,7 +900,6 @@ function renderFields() {
         if (SRC[k] && k !== "society") delete SRC[k];
         markExampleEdited();
         if (k.startsWith("sign.")) store.set("ps.sign", S.sign);
-        if (k === "capacity" && !S.loanRate) updateLoanHint();
         if (k === "tariff") updateOpexHint();
         schedule();
       });
@@ -836,16 +920,12 @@ function fillFields() {
     d.classList.toggle("missing", REQ.has(k) && !v);
   }
   $("#notes").value = S.notes || "";
-  $$("#variantSeg button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.v === S.variant)));
-  updateLoanHint(); updateOpexHint();
+  $$("#variantSeg button").forEach((b) => b.setAttribute("aria-pressed", String(!!S.both || b.dataset.v === S.variant)));
+  updateOpexHint();
 }
 function updateOpexHint() {
   const d = $('.f[data-k="opex.ppa"] .hint');
   if (d) d.textContent = S.tariff ? `Blank = ₹ ${Math.round(S.tariff * 0.5 * 2) / 2}/unit, half of ₹ ${S.tariff}` : "Blank = half the grid tariff";
-}
-function updateLoanHint() {
-  const d = $('.f[data-k="loanRate"] .hint');
-  if (d) d.textContent = `Blank = ${S.capacity >= 50 ? "15% (CS, ≥ 50 kWp)" : "17% (CF, < 50 kWp)"}`;
 }
 function markExampleEdited() { if (S._example) { S._example = false; } }
 
@@ -1040,7 +1120,7 @@ function update() {
     const d = DOCS.find((x) => x.id === row.dataset.row), ok = avail(d);
     row.querySelector(".ds").textContent = typeof d.desc === "function" ? d.desc() : d.desc;
     row.querySelector("[data-doc]").disabled = (!!miss.length && d.id !== "mom") || !ok;
-    row.querySelector("[data-inc]").disabled = !ok; row.classList.toggle("off", !ok || !included(d));
+    row.querySelector("[data-inc]").disabled = !ok; row.classList.toggle("off", !ok || !included(d)); row.hidden = hidden(d);
   });
   $("#vXlsx").disabled = $("#vDeck").disabled = !competitors().length || !!E.missing(S).length;
   renderDocCount();
@@ -1054,28 +1134,30 @@ function update() {
   const ini = String(S.sign.name || "").trim().split(/\s+/).filter(Boolean);
   $("#avatar").textContent = ini.length ? (ini[0][0] + (ini[1] ? ini[1][0] : "")).toUpperCase() : "You";
   $("#avatar").title = S.sign.name ? `Sign-off: ${S.sign.name}` : "Add your sign-off";
-  $("#kVariant").textContent = S.variant === "se" ? "SolarEdge" : "String";
+  $("#kVariant").textContent = S.both ? "SolarEdge + String" : S.variant === "se" ? "SolarEdge" : "String";
+  renderSubsidy();
   saveDraft();
   renderSteps();
   if (typeof markPack === "function") markPack();
   if (typeof renderMail === "function" && S.mail) renderMail();
-  if (!S.capacity || !S.seGen || !S.strGen || !S.seRate || !S.strRate || !S.tariff) { R = null; renderMom(); clearKpis(); renderWhatIf(); return; }
+  if (!S.capacity || !S.seGen || !S.strGen || !S.seRate || !S.strRate || !S.tariff) { R = null; renderMom(); clearKpis(); renderWhatIf(); renderSubsidy(); renderPreview(); return; }
   try { R = E.compute(S); } catch (e) { R = null; console.error(e); return; }
+  renderSubsidy(); renderPreview();
   const c = R.chosen;
   const L2 = (v) => `₹ ${(v / 1e5).toFixed(2)} L`, CR = (v) => (Math.abs(v) >= 1e7 ? `₹ ${(v / 1e7).toFixed(2)} Cr` : L2(v));
   animNum("#kNet", c.net, E.rs); animNum("#bnNet", c.net, E.rs); $("#kNetN").textContent = `${E.lakh(c.post)} incl. GST, minus ${E.lakh(c.subsidy)} subsidy`;
   animNum("#kSav", c.y1Savings, L2); $("#kSavN").textContent = `${E.rs(c.y1Savings / 12)} a month`;
   animNum("#kPay", c.paybackMonths, (x) => `${Math.round(x)} mo`); $("#kPayN").textContent = `XIRR ${E.pct(c.xirr)}`;
   $("#kSub").innerHTML = `<span>${E.fmtCap(S.capacity)} kWp rooftop</span><span>${E.inr(c.y1Gen)} units a year</span>`;
-  animNum("#kLife", c.lifetime, CR); $("#kLifeN").textContent = `${S.variant === "se" ? "SolarEdge" : "String"} option`;
+  animNum("#kLife", c.lifetime, CR); $("#kLifeN").textContent = `${S.variant === "se" ? "SolarEdge" : "String"} option${S.both ? ", String also in the pack" : ""}`;
   renderLiveExtras();
   renderMom();
   drawCharts();
   syncWhatIf();
 }
-const SECTIONS = ["design", "project", "rates", "finance", "po", "minutes", "compare", "library", "slides", "downloads", "signoff", "email", "sheet"];
+const SECTIONS = ["design", "project", "rates", "finance", "po", "minutes", "compare", "library", "slides", "downloads", "signoff", "email", "sheet", "subsidy"];
 const PANELS = [["project", "Design & project", ["design", "project"]], ["money", "Rates & finance", ["rates", "finance"]], ["compare", "Compare quotes", ["compare"]],
-  ["deck", "Deck & proof", ["slides", "library"]], ["docs", "PO & minutes", ["po", "minutes"]], ["media", "Library", ["downloads"]], ["send", "Sign-off & email", ["signoff", "email", "sheet"]]];
+  ["deck", "Deck & proof", ["slides", "library"]], ["docs", "PO & minutes", ["po", "minutes"]], ["media", "Library", ["downloads"]], ["send", "Sign-off & email", ["signoff", "email", "sheet"]], ["subsidy", "Subsidy tracker", ["subsidy"]]];
 let panel = "project";
 const PANEL_META = {
   project: ["Design & project", "Drop the society's SolarSquare design PDF. Capacity, generation, shading and location come straight from it."],
@@ -1085,6 +1167,7 @@ const PANEL_META = {
   docs: ["PO & minutes", "The purchase order for the customer's letterhead and the WhatsApp minutes of the meeting."],
   media: ["Library", "Brochures, SOPs and videos that anyone with the link can download."],
   send: ["Sign-off & email", "Your details go on every document. Then write to the committee and attach the pack."],
+  subsidy: ["Subsidy tracker", "Follow the society's PM Surya Ghar application from registration to credit. Every change shows here, in the deck and in the Google Sheet."],
 };
 function panelState(p) {
   const st = p[2].map(stepState), need = st.find(([x]) => x === "need");
@@ -1106,7 +1189,7 @@ function go(p, scroll = true) {
 function renderPnav() {
   const i = PANELS.findIndex((x) => x[0] === panel), prev = PANELS[i - 1], next = PANELS[i + 1];
   $("#pnav").innerHTML = (prev ? `<button class="btn" type="button" data-panel-link="${prev[0]}"><svg class="i"><use href="#i-left"/></svg>${prev[1]}</button>` : "<span></span>")
-    + (next ? `<button class="btn primary" type="button" data-panel-link="${next[0]}">Next: ${next[1]}<svg class="i"><use href="#i-right"/></svg></button>` : `<button class="btn primary" type="button" data-act="generate">Generate the pack</button>`);
+    + (next ? `<button class="btn primary" type="button" data-panel-link="${next[0]}">Next: ${next[1]}<svg class="i"><use href="#i-right"/></svg></button>` : `<a class="btn primary" href="${E.PMSG_URL}" target="_blank" rel="noopener">Open pmsuryaghar.gov.in</a>`);
 }
 function stepState(id) {
   if (id === "design") return pdfFile ? (selectedPages.size ? ["done", `${selectedPages.size} page${selectedPages.size > 1 ? "s" : ""} in deck`] : ["done", "PDF loaded"]) : ["", S._example ? "Example data" : "Optional"];
@@ -1116,7 +1199,8 @@ function stepState(id) {
   if (id === "po") return msSumOk() ? ["done", "Ready"] : ["need", "Milestones ≠ 100%"];
   if (id === "minutes") return momOverride ? ["done", "Written by Claude"] : ["done", "Standard MoM"];
   if (id === "slides") return ["done", `${brandSel.size} brand + ${pitchSel.size} pitch slides`];
-  if (id === "library") { const L = S.library || {}; const n = ["sve", "mahi", "map", "highrise"].filter((k) => L[k]).length + (L.sops ? 3 : 0); return ["done", n ? `${n} item${n > 1 ? "s" : ""} included` : "Nothing included"]; }
+  if (id === "subsidy") { const n = subStage(); return n === 7 ? ["done", "Subsidy credited"] : n ? ["done", `Stage ${n} of 7`] : ["", "Not started"]; }
+  if (id === "library") { const L = S.library || {}; const n = ["usp", "letter", "sve", "mahi", "map", "highrise"].filter((k) => L[k]).length + (L.sops ? 3 : 0); return ["done", n ? `${n} item${n > 1 ? "s" : ""} included` : "Nothing included"]; }
   if (id === "compare") { const n = competitors().length; return n ? ["done", `${n} quote${n > 1 ? "s" : ""} scored`] : ["", "Optional"]; }
   if (id === "sheet") return SYNC.url ? ["done", SYNC.last ? `Synced ${SYNC.last}` : "Connected"] : ["", "Optional"];
   if (id === "downloads") { const n = LIBFILES.filter((f) => S.library && S.library[f.lib]).length; return ["done", `${LIBFILES.length} files · ${n} in ZIP`]; }
@@ -1157,21 +1241,13 @@ async function drawCharts() {
       { label: "ZIP", data: R.cz.zip.years.map((y) => lk(y.M)), borderColor: b, backgroundColor: b, pointRadius: 0, borderWidth: 2, borderDash: [5, 4], tension: .25 }] };
     title = `Net savings, CAPEX vs ZIP (₹ lakh)`;
     note = `ZIP: ${E.rs(R.cz.zip.down)} down, ${E.rs(R.cz.zip.monthlyEmi)}/month for ${R.cz.zip.tenure} months. 25-yr gap ${E.lakh(R.cz.capex.sav25 - R.cz.zip.sav25)}.`;
-  } else if (chartTab === "opt") {
-    const O = E.opexFor(S, R), ly = E.loan25(S, R).rows.filter((r) => r.m > 0 && r.m % 12 === 0), yl = R.cz.capex.years.map((y) => "Y" + y.year);
+  } else {
+    const O = E.opexFor(S, R), ly = E.loanOptions(S, R)[R.v === "str" ? "st" : "se"].cash(60).slice(1), yl = R.cz.capex.years.map((y) => "Y" + y.year);
     const ds = (label, arr, col, w, dash) => ({ label, data: arr, borderColor: col, backgroundColor: col, pointRadius: 0, borderWidth: w, borderDash: dash, tension: .25 });
     data = { labels: yl, datasets: [ds("CAPEX", R.cz.capex.years.map((y) => lk(y.M)), a, 2.5, []), ds("ZIP", R.cz.zip.years.map((y) => lk(y.M)), b, 2, []),
-      ds("Loan", ly.map((r) => lk(r.cumNet)), c3, 2, [6, 4]), ds("OPEX", O.years.map((y) => lk(y.cumNet)), c4, 2, [2, 3])] };
+      ds("5-yr loan", ly.map(lk), c3, 2, [6, 4]), ds("OPEX", O.years.map((y) => lk(y.cumNet)), c4, 2, [2, 3])] };
     title = "Four ways to pay: net savings (₹ lakh)";
-    note = `After 25 years: CAPEX ${E.lakh(R.cz.capex.sav25)}, ZIP ${E.lakh(R.cz.zip.sav25)}, loan ${E.lakh(ly[ly.length - 1].cumNet)}, OPEX ${E.lakh(O.sav25)} (₹ ${O.ppaRate}/unit for ${O.term} yrs, ${E.rs(O.deposit)} deposit).`;
-  } else {
-    const rows = R.loan.rows.slice(1);
-    type = "bar"; unit = "";
-    data = { labels: rows.map((r) => "M" + r.m), datasets: [
-      { type: "bar", label: "EMI", data: rows.map((r) => Math.round(r.emi)), backgroundColor: a + "cc", borderRadius: 3 },
-      { type: "line", label: "Solar savings", data: rows.map((r) => Math.round(r.savings)), borderColor: b, backgroundColor: b, pointRadius: 0, borderWidth: 2.5 }] };
-    title = "Monthly EMI vs solar savings (₹)";
-    note = `Loan ${E.rs(R.loan.principal)} at ${E.pct(R.loan.rate)} for ${R.loan.tenure} months. Savings cover ${Math.round(R.loan.coverY1 * 100)}% of the EMI in year 1.`;
+    note = `After 25 years: CAPEX ${E.lakh(R.cz.capex.sav25)}, ZIP ${E.lakh(R.cz.zip.sav25)}, 5-yr loan ${E.lakh(ly[ly.length - 1])}, OPEX ${E.lakh(O.sav25)} (₹ ${O.ppaRate}/unit for ${O.term} yrs, ${E.rs(O.deposit)} deposit).`;
   }
   const opts = { responsive: true, maintainAspectRatio: false, animation: false, interaction: { mode: "index", intersect: false },
     plugins: { legend: { labels: { color: ink, boxWidth: 10, boxHeight: 10, font: { size: 11 } } }, title: { display: true, text: title, color: ink, font: { size: 12, weight: "600" } },
@@ -1368,19 +1444,30 @@ const nm = () => E.safeName(S.society);
 const DOCS = [
   { id: "proposal", desc: "Branded techno-commercial offer", label: "Techno-commercial proposal", ext: "docx", file: () => `TC_Proposal_${nm()}.docx`, dir: "01_Proposal" },
   { id: "deck", desc: "Society pitch with live charts", label: "Society pitch deck", ext: "pptx", file: () => `${nm()}_Society_Deck.pptx`, dir: "02_Decks" },
-  { id: "loanDeck", desc: "Full proposal: design, EMI options, 25-yr cash", label: "Loan proposal deck", ext: "pptx", file: () => `${nm()}_Solar_Proposal_SE${S.seRate}_String${S.strRate}.pptx`, dir: "02_Decks" },
+  { id: "loanDeck", desc: "Design, USPs, 3 to 5-yr EMIs, subsidy tracker", label: "Loan proposal deck", ext: "pptx", file: () => `${nm()}_Solar_Proposal_SE${S.seRate}_String${S.strRate}.pptx`, dir: "02_Decks" },
   { id: "opexDeck", desc: "Zero-investment plan vs CAPEX, ZIP, loan", label: "OPEX plan deck", ext: "pptx", file: () => `${nm()}_OPEX_Plan.pptx`, dir: "02_Decks" },
   { id: "comparison", label: "Vendor comparison deck", ext: "pptx", file: () => `${nm()}_Vendor_Comparison.pptx`, dir: "07_Vendor_Comparison",
     avail: () => competitors().length > 0, desc: () => { const n = competitors().length; return n ? `13 slides: SolarSquare vs ${n} quote${n > 1 ? "s" : ""}` : "Add a competitor in step 3"; } },
   { id: "compXlsx", label: "Vendor comparison analysis", ext: "xlsx", file: () => `${nm()}_Vendor_Comparison.xlsx`, dir: "07_Vendor_Comparison",
     avail: () => competitors().length > 0, desc: () => (competitors().length ? "Live scoring, pricing, red flags" : "Add a competitor in step 3") },
   { id: "roi", desc: "SolarEdge & String, 25-yr XIRR", label: "ROI calculations", ext: "xlsx", file: () => `${nm()}_ROI_Calculations.xlsx`, dir: "03_Financials" },
-  { id: "capex", desc: "Upfront vs 10% down + EMI", label: "CAPEX vs ZIP model", ext: "xlsx", file: () => `${nm()}_CAPEX_vs_ZIP.xlsx`, dir: "03_Financials" },
-  { id: "loan", desc: "Reducing-balance EMI schedule", label: "Loan & amortization", ext: "xlsx", file: () => `${nm()}_Loan_Amortization.xlsx`, dir: "03_Financials" },
-  { id: "po", desc: "Customer letterhead draft", label: "Purchase order", ext: "docx", file: () => `Purchase_Order_${nm()}.docx`, dir: "04_Purchase_Order" },
+  { id: "capex", desc: () => (S.both ? "SolarEdge option, upfront vs ZIP" : `Upfront vs ${Math.round(S.dp * 100)}% down + EMI`), label: "CAPEX vs ZIP model", ext: "xlsx", file: () => `${nm()}_CAPEX_vs_ZIP${optSfx()}.xlsx`, dir: "03_Financials" },
+  { id: "capexStr", desc: "String option, upfront vs ZIP", label: "CAPEX vs ZIP model, String", ext: "xlsx", file: () => `${nm()}_CAPEX_vs_ZIP_String.xlsx`, dir: "03_Financials", hide: () => !S.both },
+  { id: "po", desc: () => (S.both ? "SolarEdge option, customer letterhead" : "Customer letterhead draft"), label: "Purchase order", ext: "docx", file: () => `Purchase_Order_${nm()}${optSfx()}.docx`, dir: "04_Purchase_Order" },
+  { id: "poStr", desc: "String option, customer letterhead", label: "Purchase order, String", ext: "docx", file: () => `Purchase_Order_${nm()}_String.docx`, dir: "04_Purchase_Order", hide: () => !S.both },
   { id: "mom", desc: "WhatsApp-ready minutes", label: "Minutes of meeting", ext: "txt", file: () => `${nm()}_MoM.txt`, dir: "05_MoM" },
 ];
-const avail = (d) => !d || !d.avail || d.avail();
+const optSfx = () => (S.both ? "_SolarEdge" : "");
+const hidden = (d) => !!(d && d.hide && d.hide());
+const avail = (d) => !d || ((!d.avail || d.avail()) && !hidden(d));
+// which inverter option a PO / CAPEX file is built for: with both on, the first file is SolarEdge and the second String
+const docVariant = (id) => (id === "poStr" || id === "capexStr" ? "str" : S.both ? "se" : S.variant);
+async function proofImgs() {
+  const L = S.library || {}, out = { usp: [], letter: null };
+  if (L.usp) { const man = await asset("assets/usp/manifest.json", "json"); out.usp = await Promise.all(Object.keys(man).sort().map(async (k) => ({ data: await toDataUrl(await asset(`assets/usp/${k}.jpg`), "image/jpeg"), w: man[k][0], h: man[k][1] }))); }
+  if (L.letter) { const mm = await asset("assets/media/manifest.json", "json"); out.letter = { data: await toDataUrl(await asset("assets/media/ref_silvercrest.jpg"), "image/jpeg"), w: mm.ref_silvercrest[0], h: mm.ref_silvercrest[1] }; }
+  return out;
+}
 const HIGHRISE = [["hr_omkar", "Omkar Altamonte", "G+52"], ["hr_puranic", "Puranic City", "G+38"], ["hr_runwal", "Runwal Greens", "G+40"]];
 async function deckImgs(keys) {
   const man = await asset("assets/deck/manifest.json", "json"), img = {};
@@ -1408,17 +1495,12 @@ async function build(id) {
     const r = await E.fillDocx(JSZip, await asset("assets/proposal_template.docx"), E.proposalMap(S, R2));
     return r.zip.generateAsync({ type: "blob", compression: "DEFLATE" });
   }
-  if (id === "po") {
-    const r = await E.fillDocx(JSZip, await asset("assets/po_template.docx"), E.poMap(S, R2).map);
+  if (id === "po" || id === "poStr") {
+    const S2 = { ...S, variant: docVariant(id) }, r = await E.fillDocx(JSZip, await asset("assets/po_template.docx"), E.poMap(S2, E.compute(S2)).map);
     return r.zip.generateAsync({ type: "blob", compression: "DEFLATE" });
   }
   if (id === "roi") { const x = await E.patchXlsx(JSZip, await asset("assets/roi_template.xlsx"), E.roiPatch(S, R2)); return x.zip.generateAsync({ type: "blob", compression: "DEFLATE" }); }
-  if (id === "capex") { const x = await E.patchXlsx(JSZip, await asset("assets/capex_zip_template.xlsx"), E.czPatch(S, R2)); return x.zip.generateAsync({ type: "blob", compression: "DEFLATE" }); }
-  if (id === "loan") {
-    const ExcelJS = await lib("ExcelJS");
-    const wb = await E.buildLoanXlsx(ExcelJS, S, R2);
-    return new Blob([await wb.xlsx.writeBuffer()]);
-  }
+  if (id === "capex" || id === "capexStr") { const S2 = { ...S, variant: docVariant(id) }, x = await E.patchXlsx(JSZip, await asset("assets/capex_zip_template.xlsx"), E.czPatch(S2, E.compute(S2))); return x.zip.generateAsync({ type: "blob", compression: "DEFLATE" }); }
   if (id === "mom") return new Blob([momOverride || E.buildMoM(S, R2)], { type: "text/plain" });
   if (id === "compXlsx") {
     const wb = E.buildComparisonXlsx(await lib("ExcelJS"), S, R2);
@@ -1430,7 +1512,8 @@ async function build(id) {
     await Promise.all(Array.from({ length: 48 }, (_, i) => "p" + String(i + 2).padStart(2, "0")).map(async (k) => {
       pitch[k] = { data: await toDataUrl(await asset(`assets/pitch/${k}.jpg`), "image/jpeg"), w: pm[k][0], h: pm[k][1] };
     }));
-    const pptx = window.buildLoanProposalDeck(Pptx, S, R2, { img, pitch, design: await designImgs(true) });
+    const proof = await proofImgs();
+    const pptx = window.buildLoanProposalDeck(Pptx, S, R2, { img, pitch, design: await designImgs(true), usp: proof.usp, letter: proof.letter });
     return pptx.write({ outputType: "blob" });
   }
   if (id === "comparison" || id === "opexDeck") {
@@ -1453,7 +1536,8 @@ async function build(id) {
     const pitch = await Promise.all(E.PITCH.filter(([k]) => pitchSel.has(k)).map(async ([k]) => ({ data: await durl(`assets/pitch/${k}.jpg`, "image/jpeg"), w: pm[k][0], h: pm[k][1] })));
     const map = L.map ? { data: await durl("assets/collateral/SolarSquare_CHS_Installations_MMR.png", "image/png"), w: 588, h: 625 } : null;
     const highrise = L.highrise ? await Promise.all(HIGHRISE.map(async ([k, title, sub]) => ({ data: await durl(`assets/media/${k}.jpg`, "image/jpeg"), w: medMan[k][0], h: medMan[k][1], title, sub }))) : null;
-    const pptx = window.buildDeck(Pptx, S, R2, { img, design, videos, sops, pitch, map, highrise }, { brand: [...brandSel] });
+    const proof = await proofImgs();
+    const pptx = window.buildDeck(Pptx, S, R2, { img, design, videos, sops, pitch, map, highrise, usp: proof.usp, letter: proof.letter }, { brand: [...brandSel] });
     return pptx.write({ outputType: "blob" });
   }
 }
@@ -1484,7 +1568,7 @@ async function save(filename, blob) {
 function setGen(msg, cls) { const s = $("#genStatus"); s.textContent = msg; s.className = "status" + (cls ? " " + cls : ""); }
 let pack = null; // { sig, files: {id: blob}, zip, when }
 const packSig = () => JSON.stringify([{ ...S, mail: null }, [...brandSel].sort(), [...pitchSel].sort(), [...selectedPages].sort(), momOverride, pdfFile && pdfFile.name, [...docOff].sort()]);
-const PRESETS = { all: null, committee: ["proposal", "deck", "comparison", "compXlsx", "mom"], finance: ["roi", "capex", "loan", "loanDeck", "opexDeck", "compXlsx"] };
+const PRESETS = { all: null, committee: ["proposal", "deck", "loanDeck", "comparison", "compXlsx", "mom"], finance: ["roi", "capex", "capexStr", "loanDeck", "opexDeck", "compXlsx"] };
 let docOff = new Set(store.get("ps.docsOff") || []);
 const included = (d) => !docOff.has(d.id);
 function renderPresets() {
@@ -1495,7 +1579,7 @@ function renderDocList() {
   $("#docList").innerHTML = DOCS.map((d) => `<div class="doc" data-row="${d.id}"><input type="checkbox" data-inc="${d.id}" ${included(d) ? "checked" : ""} aria-label="Include ${d.label} in the pack"><span class="b ${d.ext}">${d.ext.toUpperCase()}</span><div><div class="nm">${d.label}<span class="tick"></span></div><div class="ds">${typeof d.desc === "function" ? d.desc() : d.desc}</div></div><button class="btn ghost" type="button" data-doc="${d.id}" aria-label="Save ${d.label}" title="Save ${d.label}"><svg class="i"><use href="#i-dl"/></svg></button></div>`).join("");
   renderPresets();
 }
-function renderDocCount() { const n = DOCS.filter((d) => avail(d) && included(d)).length; $("#docCount").textContent = `${n} of ${DOCS.length} included`; $("#genSub").textContent = `${n} document${n === 1 ? "" : "s"}, about 10 seconds`; }
+function renderDocCount() { const n = DOCS.filter((d) => avail(d) && included(d)).length; $("#docCount").textContent = `${n} of ${DOCS.filter((d) => !hidden(d)).length} included`; $("#genSub").textContent = `${n} document${n === 1 ? "" : "s"}, about 10 seconds`; }
 $("#docList").addEventListener("change", (e) => {
   const c = e.target.closest("[data-inc]"); if (!c) return;
   c.checked ? docOff.delete(c.dataset.inc) : docOff.add(c.dataset.inc); store.set("ps.docsOff", [...docOff]); renderPresets(); update();
@@ -1507,7 +1591,7 @@ $("#presets").addEventListener("click", (e) => {
 });
 async function saveDoc(id, btn) {
   const d = DOCS.find((x) => x.id === id);
-  if (!avail(d)) { toast("Add a competitor in step 3 first.", "bad"); return; }
+  if (!avail(d)) { toast(hidden(d) ? "Switch on both options in step 2 first." : "Add a competitor in step 3 first.", "bad"); return; }
   if (btn) btn.disabled = true;
   try {
     let blob = pack && pack.sig === packSig() ? pack.files[d.id] : null;
@@ -1549,6 +1633,8 @@ $("#btnAll").addEventListener("click", async () => {
     if (pdfFile) root.folder("00_Design").file(pdfFile.name, pdfFile.buf.slice(0));
     const L = S.library || {}, extras = [];
     const proof = root.folder("06_Why_SolarSquare");
+    if (L.usp) { proof.file("SolarSquare_USP_Document_CHS.pdf", await asset("assets/collateral/SolarSquare_USP_Document_CHS.pdf")); extras.push("USP document"); }
+    if (L.letter) { proof.file("Silver_Crest_CHS_Reference_Letter_135kW.pdf", await asset("assets/collateral/Silver_Crest_CHS_Reference_Letter_135kW.pdf")); extras.push("reference letter"); }
     if (L.sve) { setGen("Adding the explainer video…"); proof.file(E.VIDEOS.sve[0], await asset("assets/media/string_vs_solaredge.mp4")); extras.push("explainer video"); }
     if (L.mahi) { proof.file(E.VIDEOS.mahi[0], await asset("assets/media/solar_school_mahicool.mp4")); extras.push("brand film"); }
     if (L.sops) { for (const [f] of E.SOPS) proof.file(f, await asset("assets/media/" + f)); extras.push("3 install SOPs"); }
@@ -1562,9 +1648,11 @@ $("#btnAll").addEventListener("click", async () => {
     }
     const c = E.compute(S).chosen;
     root.file("README.txt", [`${S.society} — ${E.fmtCap(S.capacity)} kWp rooftop solar pack`, `Prepared ${E.longDate(E.parseDate(S.proposalDate))} by ${S.sign.name}`, "",
-      `Option in PO / CAPEX vs ZIP / loan: ${S.variant === "se" ? "SolarEdge" : "String"} @ ₹ ${S.variant === "se" ? S.seRate : S.strRate}/Wp + GST, tariff ₹ ${S.tariff}/unit`,
+      S.both ? `Options in PO and CAPEX vs ZIP: SolarEdge @ ₹ ${S.seRate}/Wp and String @ ₹ ${S.strRate}/Wp + GST (one file each), tariff ₹ ${S.tariff}/unit`
+        : `Option in PO and CAPEX vs ZIP: ${S.variant === "se" ? "SolarEdge" : "String"} @ ₹ ${S.variant === "se" ? S.seRate : S.strRate}/Wp + GST, tariff ₹ ${S.tariff}/unit`,
+      `PM Surya Ghar subsidy: ${E.subsidyCells(S)[0]}${S.sub && S.sub.appNo ? ", application " + S.sub.appNo : ""}. Track it on ${E.PMSG_URL}`,
       `Net investment ${E.rs(c.net)} · Year-1 savings ${E.rs(c.y1Savings)} · payback ${Math.round(c.paybackMonths)} months · 25-yr savings ${E.rs(c.lifetime)}`, "",
-      "Folders: 01 proposal · 02 decks (society pitch, loan proposal, OPEX plan) · 03 Excel workbooks · 04 purchase order · 05 MoM · 06 proof (videos, SOPs, map, brochures) · 07 vendor comparison (deck + Excel analysis)"].join("\n"));
+      "Folders: 01 proposal · 02 decks (society pitch, loan proposal, OPEX plan) · 03 Excel workbooks · 04 purchase order · 05 MoM · 06 proof (USP document, reference letter, videos, SOPs, map, brochures) · 07 vendor comparison (deck + Excel analysis)"].join("\n"));
     setGen("Zipping…");
     const zblob = await zip.generateAsync({ type: "blob", compression: "DEFLATE" });
     pack = { sig, files, zip: zblob, extras, when: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) };
@@ -1586,6 +1674,8 @@ const LIB_DEFAULT = () => ({ ...E.defaults().library, pitchPdf: false, overview:
 if (!S.library) S.library = LIB_DEFAULT();
 if (!S.mail) S.mail = { to: "", cc: "", subject: "", body: "", edited: false };
 const LIBFILES = [
+  { path: "assets/collateral/SolarSquare_USP_Document_CHS.pdf", name: "USP document for societies", desc: "10 pages · 3.7 MB", ext: "pdf", lib: "usp" },
+  { path: "assets/collateral/Silver_Crest_CHS_Reference_Letter_135kW.pdf", name: "Silver Crest CHS reference letter", desc: "135 kW, Kamothe · 0.7 MB", ext: "pdf", lib: "letter" },
   { path: "assets/collateral/SolarSquare_CHS_Pitch_Deck.pdf", name: "CHS pitch deck", desc: "51 slides · 21 MB", ext: "pdf", lib: "pitchPdf" },
   { path: "assets/collateral/SolarSquare_Company_Overview.pdf", name: "Company overview", desc: "4 pages · 4.3 MB", ext: "pdf", lib: "overview" },
   { path: "assets/collateral/SolarSquare_HighRise_Structures.pdf", name: "High-rise structures", desc: "17 pages of rooftop photos · 2.2 MB", ext: "pdf", lib: "highrise" },
@@ -1654,15 +1744,22 @@ $("#mailCopy").addEventListener("click", async () => {
 });
 
 /* ───────── controls ───────── */
-$$("#variantSeg button").forEach((b) => b.addEventListener("click", () => { S.variant = b.dataset.v; fillFields(); update(); }));
+$$("#variantSeg button").forEach((b) => b.addEventListener("click", () => {
+  const v = b.dataset.v, on = S.both ? ["se", "str"] : [S.variant];
+  const next = on.includes(v) ? on.filter((x) => x !== v) : [...on, v];
+  if (!next.length) { toast("Keep at least one option. Switch the other one on first."); return; }
+  S.both = next.length === 2; S.variant = S.both ? "se" : next[0]; // with both on, SolarEdge leads (first PO, KPIs, what-if)
+  markExampleEdited(); fillFields(); update(); syncWhatIf(true);
+  toast(S.both ? "Both options on: a PO and a CAPEX vs ZIP model for SolarEdge and for String." : `${S.variant === "se" ? "SolarEdge" : "String"} only in the PO and CAPEX vs ZIP model.`);
+}));
 function refreshAll() { renderMilestones(); renderChips(); renderPitch(); renderVendorTable(); renderDocList(); fillFields(); syncLib(); update(); syncWhatIf(true); refreshAiQuote(); }
-function resetTo(fresh) { const sign = S.sign; S = fresh; S.library = LIB_DEFAULT(); S.sign = sign; Object.keys(SRC).forEach((k) => delete SRC[k]); momOverride = null; quoteText.length = 0; refreshAll(); vStatus(""); }
+function resetTo(fresh) { const sign = S.sign; S = fixState(fresh); S.library = LIB_DEFAULT(); S.sign = sign; Object.keys(SRC).forEach((k) => delete SRC[k]); momOverride = null; quoteText.length = 0; refreshAll(); vStatus(""); }
 ["#btnBlank", "#btnBlank2"].forEach((id) => $(id).addEventListener("click", () => { resetTo(BLANK()); go("project"); toast("Blank project. Drop the design PDF to start."); }));
 ["#btnExample", "#btnExample2"].forEach((id) => $(id).addEventListener("click", () => { resetTo(EXAMPLE()); toast("Sample project loaded."); }));
 
 /* ───────── save / open a project file ───────── */
 $("#btnSaveProj").addEventListener("click", async () => {
-  const data = { app: "chs-proposal-studio", version: 7, saved: new Date().toISOString(), state: S, brand: [...brandSel], pitch: [...pitchSel], docsOff: [...docOff] };
+  const data = { app: "chs-proposal-studio", version: 8, saved: new Date().toISOString(), state: S, brand: [...brandSel], pitch: [...pitchSel], docsOff: [...docOff] };
   try { const r = await save(`${nm()}_project.json`, new Blob([JSON.stringify(data)], { type: "application/json" })); if (r === "saved") toast("Project saved. A colleague can open the file with Open."); }
   catch (e) { toast(e.message, "bad"); }
 });
@@ -1671,7 +1768,7 @@ $("#projFile").addEventListener("change", async () => {
   const f = $("#projFile").files[0]; if (!f) return;
   try {
     const d = JSON.parse(await f.text()); if (!d || d.app !== "chs-proposal-studio" || !d.state) throw new Error("not a project");
-    const sign = S.sign; S = deepMerge(E.defaults(), d.state); S.sign = sign;
+    const sign = S.sign; S = fixState(deepMerge(E.defaults(), d.state)); S.sign = sign;
     if (!S.library) S.library = LIB_DEFAULT();
     if (d.brand) { brandSel = new Set(d.brand); store.set("ps.brand", d.brand); }
     if (d.pitch) { pitchSel = new Set(d.pitch); store.set("ps.pitch", d.pitch); }
@@ -1724,7 +1821,8 @@ async function runSync(event, docs, quiet) {
     SYNC.last = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }); saveSync();
     const msg = j.unconfirmed ? `Sent ${j.id} to the sheet. Google didn't confirm it, so open the sheet to check.` : `${j.id} saved to the Google Sheet.`;
     syncStatus(msg, "ok"); if (!quiet || j.unconfirmed) toast(msg);
-  } catch (e) { syncStatus(e.message, "bad"); toast("Sheet sync: " + e.message, "bad"); }
+    return msg;
+  } catch (e) { syncStatus(e.message, "bad"); toast("Sheet sync: " + e.message, "bad"); return ""; }
   finally { b.disabled = false; }
 }
 [["#syncUrl", "url"], ["#syncKey", "key"], ["#syncSheet", "sheet"]].forEach(([id, k]) => $(id).addEventListener("input", (e) => { SYNC[k] = e.target.value.trim(); saveSync(); }));
@@ -1736,19 +1834,19 @@ $("#syncCode").addEventListener("click", async () => {
 });
 
 /* ───────── payment plans (which plan's fields are open; all plans stay in the pack) ───────── */
-let plan = store.get("ps.plan") || "zip";
-const PLAN_NAMES = { zip: "ZIP, SolarSquare EMI", loan: "Bank loan", opex: "Zero-investment OPEX" };
+const PLAN_NAMES = { zip: "ZIP, SolarSquare EMI", opex: "Zero-investment OPEX" };
+let plan = PLAN_NAMES[store.get("ps.plan")] ? store.get("ps.plan") : "zip";
 function renderPlans() {
   $$("#plans [data-plan]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.plan === plan)));
   $$("[data-plan-fields]").forEach((d) => (d.hidden = d.dataset.planFields !== plan));
 }
 $("#plans").addEventListener("click", (e) => { const b = e.target.closest("[data-plan]"); if (!b) return; plan = b.dataset.plan; store.set("ps.plan", plan); renderPlans(); renderPhone(); });
 function renderLiveExtras() {
-  if (!R) { ["#plZip", "#plLoan", "#plOpex"].forEach((x) => ($(x).textContent = "–")); $("#vdSe").textContent = "Used on the PO, CAPEX vs ZIP and loan sheets"; $("#vdStr").textContent = "Lower upfront cost"; renderPhone(); return; }
+  if (!R) { ["#plZip", "#plOpex"].forEach((x) => ($(x).textContent = "–")); $("#vdSe").textContent = "In the PO and CAPEX vs ZIP model"; $("#vdStr").textContent = "Lower upfront cost"; renderPhone(); return; }
   const se = R.roi.se, st = R.roi.st, gap = se.post - st.post, O = E.opexFor(S, R);
   $("#vdSe").textContent = `${E.inr(S.seGen)} kWh/kWp, ${E.lakh(se.net)} after subsidy`;
   $("#vdStr").textContent = `${E.inr(S.strGen)} kWh/kWp, ${gap > 0 ? E.lakh(gap) + " cheaper on day one" : E.lakh(st.net) + " after subsidy"}`;
-  $("#plZip").textContent = `${E.rs(R.cz.zip.monthlyEmi)}/mo`; $("#plLoan").textContent = `${E.rs(R.loan.emi)}/mo`; $("#plOpex").textContent = `₹ ${O.ppaRate}/unit`;
+  $("#plZip").textContent = `${E.rs(R.cz.zip.monthlyEmi)}/mo`; $("#plOpex").textContent = `₹ ${O.ppaRate}/unit`;
   renderPhone();
 }
 function renderPhone() {
@@ -1758,13 +1856,138 @@ function renderPhone() {
   $("#phPlan").textContent = PLAN_NAMES[plan];
   let t = "";
   if (R) { if (plan === "zip") t = `${Math.round(S.dp * 100)}% down, then ${E.rs(R.cz.zip.monthlyEmi)} a month for ${R.cz.zip.tenure} months`;
-    else if (plan === "loan") t = `${E.rs(R.loan.emi)} a month for ${R.loan.tenure} months`;
     else { const O = E.opexFor(S, R); t = `₹ ${O.ppaRate} per unit for ${O.term} years, then the plant is yours`; } }
   $("#phPlanN").textContent = t;
+  const n = subStage(); $("#phSubN").textContent = n ? `Stage ${n} of 7: ${E.SUBSIDY_STAGES[n - 1][1]}` : "Not started";
 }
 $("#phoneBtn").addEventListener("click", () => { const ph = $("#phone"); ph.hidden = !ph.hidden; $("#phoneBtn").setAttribute("aria-expanded", String(!ph.hidden)); renderPhone(); });
 $("#phGen").addEventListener("click", () => { $("#phone").hidden = true; $("#phoneBtn").setAttribute("aria-expanded", "false"); $("#btnAll").click(); });
 $("#avatar").addEventListener("click", () => go("send"));
+
+
+/* ───────── PM Surya Ghar subsidy tracker (step 8, the banner strip, the deck slide, the sheet) ───────── */
+const SUB_OWNER = ["Society, with our help", "SolarSquare", "DISCOM", "SolarSquare", "DISCOM", "SolarSquare + society", "Government"];
+function subStage() { return Math.max(0, Math.min(7, Number((S.sub || {}).stage) || 0)); }
+function subAmount() { return R ? R.roi.se.subsidy : 0; }
+function renderSubsidy() {
+  if (!S.sub) fixState(S);
+  const n = subStage(), sub = S.sub, dates = sub.dates || {}, amt = subAmount();
+  const box = $("#subStages");
+  if (!box.children.length) box.innerHTML = E.SUBSIDY_STAGES.map(([, t, d], i) => `<li data-st="${i + 1}"><span class="n">${i + 1}</span><div><b>${t}</b><small>${d}</small><span class="who">${SUB_OWNER[i]}</span></div><div class="inp"><input type="date" data-sd="${i + 1}" aria-label="Date: ${t}"></div><input type="checkbox" class="switch" data-sk="${i + 1}" aria-label="Done: ${t}"></li>`).join("");
+  $$("#subStages li").forEach((li) => {
+    const i = +li.dataset.st, done = i <= n, di = li.querySelector("[data-sd]");
+    li.className = done ? (i === n ? "done now" : "done") : i === n + 1 ? "next" : "";
+    li.querySelector(".n").textContent = done ? "✓" : i; li.querySelector("[data-sk]").checked = done;
+    if (document.activeElement !== di) di.value = dates[i] || ""; di.disabled = !done;
+  });
+  const fill = (id, v) => { const el = $(id); if (document.activeElement !== el) el.value = v || ""; };
+  fill("#subApp", sub.appNo); fill("#subCons", sub.consumerNo);
+  $("#subAmt").textContent = amt ? E.rs(amt) : "–";
+  $("#subNow").textContent = n ? `${n} of 7, ${E.SUBSIDY_STAGES[n - 1][1].toLowerCase()}` : "Not started";
+  $("#subNext").textContent = n === 7 ? "Done. Credited to the society" : E.SUBSIDY_STAGES[n][1];
+  // the strip on every step
+  $("#bnSubDots").innerHTML = E.SUBSIDY_STAGES.map((_, i) => `<i class="${i < n ? (i === n - 1 && n < 7 ? "now" : "done") : ""}"></i>`).join("");
+  $("#bnSubTxt").innerHTML = n
+    ? `<b>Stage ${n} of 7: ${esc(E.SUBSIDY_STAGES[n - 1][1])}</b>${dates[n] ? ` · ${esc(E.subDate(dates[n]))}` : ""}${sub.appNo ? ` · App ${esc(sub.appNo)}` : ""}${amt ? ` · ${E.rs(amt)}` : ""}`
+    : `<b>Not started</b>${amt ? ` · ${E.rs(amt)} to claim for ${esc(S.society || "the society")}` : ""}`;
+}
+let subTmr = null;
+function subStatus(t, cls) { const el = $("#subStatus"); el.textContent = t; el.className = "status" + (cls ? " " + cls : ""); }
+function subChanged(event) {
+  markExampleEdited(); saveDraft(); renderSubsidy(); renderPreview(); renderSteps(); renderPhone();
+  if (!SYNC.url) { subStatus("Saved here. Connect the Google Sheet in step 7 to sync each change."); return; }
+  if (inViewer) { subStatus("Saved here. Sheet sync runs on the public app link."); return; }
+  subStatus("Syncing to the sheet…"); clearTimeout(subTmr);
+  subTmr = setTimeout(async () => {
+    if (E.missing(S).length) { subStatus("Saved here. Fill the project and rates to sync it to the sheet.", "bad"); return; }
+    const ok = await runSync(event, "", true); subStatus(ok ? "Synced to the Google Sheet." : "Saved here, but the sheet sync failed. See step 7.", ok ? "ok" : "bad");
+  }, 1200);
+}
+$("#subStages").addEventListener("change", (e) => {
+  const k = e.target.closest("[data-sk]"), d = e.target.closest("[data-sd]"); if (!k && !d) return;
+  const sub = S.sub;
+  if (k) {
+    const i = +k.dataset.sk; sub.stage = k.checked ? i : i - 1;
+    if (k.checked && !sub.dates[i]) sub.dates[i] = E.isoDate(new Date());
+    for (let j = sub.stage + 1; j <= 7; j++) delete sub.dates[j];
+    subChanged(sub.stage ? `Subsidy: ${E.SUBSIDY_STAGES[sub.stage - 1][1]}` : "Subsidy: reset");
+  } else { sub.dates[+d.dataset.sd] = d.value; subChanged("Subsidy date updated"); }
+});
+[["#subApp", "appNo"], ["#subCons", "consumerNo"]].forEach(([id, k]) => $(id).addEventListener("input", (e) => { S.sub[k] = e.target.value.trim(); clearTimeout(subTmr); subTmr = setTimeout(() => subChanged("Subsidy details updated"), 600); }));
+$("#subSync").addEventListener("click", async () => { if (!SYNC.url) { subStatus("Connect the Google Sheet in step 7 first.", "bad"); return; } const ok = await runSync("Subsidy synced by hand", ""); subStatus(ok ? "Synced to the Google Sheet." : "The sheet sync failed. See step 7.", ok ? "ok" : "bad"); });
+
+/* ───────── live deck preview: HTML copies of the loan deck's slides (13.33 × 7.5 in, 1 in = 7.5cqw) ───────── */
+const PX = (inch) => `${(inch * 7.5).toFixed(3)}cqw`, PT = (pt) => `${(pt * 7.5 / 72).toFixed(3)}cqw`;
+const pbox = (x, y, w, h, css, inner = "") => `<div style="left:${PX(x)};top:${PX(y)};width:${PX(w)};height:${PX(h)};${css}">${inner}</div>`;
+const fitPt = (text, pt, chars) => Math.max(pt * 0.55, String(text).length > chars ? pt * chars / String(text).length : pt);
+const TILE = { plain: ["#FFFFFF", "#DCE0EE", "#1ABDFC", "#131CA2", "#6B6F80"], navy: ["#131CA2", "#131CA2", "#8FDCFF", "#FFFFFF", "#D6DCFF"], cyan: ["#12A9EC", "#12A9EC", "#FFFFFF", "#FFFFFF", "#EAF7FF"], light: ["#EEF4FF", "#C9D8FB", "#131CA2", "#131CA2", "#6B6F80"] };
+function pvFrame(t1, t2, sub, body) {
+  return pbox(0.5, 0.28, 10.9, 0.62, `display:flex;align-items:center;font-size:${PT(fitPt(t1 + " " + t2, 25, 44))};font-weight:700;color:#1A1F4D;white-space:nowrap`, `${esc(t1)}&nbsp;<span style="color:#1ABDFC">${esc(t2)}</span>`)
+    + (sub ? pbox(0.5, 0.9, 11.2, 0.32, `font-size:${PT(11)};color:#6B6F80`, `<div class="nw" style="overflow:hidden">${esc(sub)}</div>`) : "")
+    + pbox(13.333 - 1.45, 0.2, 1.05, 0.6, "", `<img src="assets/deck/logo.png" alt="" style="width:100%">`)
+    + body
+    + pbox(0, 7.08, 13.333, 0.42, `background:#131CA2;color:#fff;display:flex;justify-content:space-between;align-items:center;padding:0 ${PX(0.22)};box-sizing:border-box;font-size:${PT(11)}`, "<span>#HarGharSolar</span><span>solarsquare.in | 98-3000-3000</span>");
+}
+function pvCover() {
+  const pw = 13.333 * 0.575, x0 = pw + 0.42, w0 = 13.333 - pw - 0.8, soc = S.society || "Your society", wings = Number(S.wings) || 0, wn = String(S.wingNames || "").trim();
+  const dt = E.parseDate(S.proposalDate), my = dt.toLocaleString("en-GB", { month: "long", year: "numeric", timeZone: "UTC" });
+  const line = `${E.fmtCap(S.capacity)} kWp  |  ${wings ? `${wings} Wings${wn ? ` (${wn})` : ""}` : `${S.modules || ""} panels`}`;
+  return `<div class="slide16" data-zoom="Cover" style="background:#1C25C9;color:#fff">`
+    + pbox(0, 0, pw, 7.5, "", `<img src="assets/deck/rp_aerial.jpg" alt="" style="width:100%;height:100%;object-fit:cover">`)
+    + pbox(x0, 0.6, 1.75, 0.7, "", `<img src="assets/deck/logo_white.png" alt="" style="width:100%">`)
+    + pbox(x0, 1.95, w0, 0.3, `font-size:${PT(10)};font-weight:700;color:#1ABDFC;letter-spacing:.2em`, "ROOFTOP SOLAR PROPOSAL")
+    + pbox(x0, 2.25, w0, 0.8, `display:flex;align-items:center;font-size:${PT(fitPt(soc, 36, 15))};font-weight:700;line-height:1.05`, esc(soc))
+    + pbox(x0, 3.1, 0.62, 0.06, "background:#1ABDFC")
+    + pbox(x0, 3.3, w0, 0.62, `font-size:${PT(12)};white-space:pre-wrap`, esc(line + (S.location ? "\n" + S.location : "")))
+    + pbox(x0, 4.08, w0, 0.68, `border-radius:${PX(0.06)};background:rgba(255,255,255,.14);border:1px solid rgba(255,255,255,.3);box-sizing:border-box;padding:0 ${PX(0.15)};display:flex;flex-direction:column;justify-content:center;font-size:${PT(10.5)}`,
+      `<div>SolarEdge <b>₹${S.seRate}/Wp</b>  ·  String <b>₹${S.strRate}/Wp</b></div><div>With 3, 4 and 5-year loan options</div>`)
+    + pbox(x0, 5.0, w0, 0.5, `font-size:${PT(9)};color:#DDE3FF`, `Prepared for the Managing Committee · ${esc(my)}<br><b style="color:#fff">${esc(S.sign.name || "")}</b>${S.sign.designation ? ", " + esc(String(S.sign.designation).replace("Manager CHS", "Manager – CHS")) : ""}`)
+    + "</div>";
+}
+function pvGlance() {
+  const FX = E.deckFacts(S, R), gw = (13.333 - 1 - 0.4) / 3, ys = [1.38, 2.76, 4.14];
+  const tiles = FX.tiles.map(([l, v, sb, sty], i) => { const c = TILE[sty || "plain"], x = 0.5 + (i % 3) * (gw + 0.2), y = ys[Math.floor(i / 3)];
+    return pbox(x, y, gw, 1.22, `background:${c[0]};border:1px solid ${c[1]};border-radius:${PX(0.07)};box-sizing:border-box`,
+      pbox(0.2, 0.12, gw - 0.35, 0.24, `font-size:${PT(8)};font-weight:700;letter-spacing:.08em;color:${c[2]};text-transform:uppercase`, `<div class="nw" style="overflow:hidden">${esc(l)}</div>`)
+      + pbox(0.2, 0.36, gw - 0.35, 0.5, `display:flex;align-items:center;font-size:${PT(fitPt(v, 22, 17))};font-weight:700;color:${c[3]};white-space:nowrap`, esc(v))
+      + pbox(0.2, 1.22 - 0.34, gw - 0.35, 0.24, `font-size:${PT(8.5)};color:${c[4]}`, `<div class="nw" style="overflow:hidden">${esc(sb)}</div>`)); }).join("");
+  const bar = pbox(0.5, 5.56, 12.333, 0.5, `background:#131CA2;border-radius:${PX(0.08)};display:flex;align-items:center;padding:0 ${PX(0.25)};box-sizing:border-box;font-size:${PT(12)};color:#fff;white-space:nowrap`,
+    FX.bar.map((t, i) => (i % 2 ? `<b style="color:#1ABDFC">&nbsp;${esc(t)}&nbsp;</b>` : esc(t))).join(""));
+  return `<div class="slide16" data-zoom="At a glance">${pvFrame(FX.soc, "at a Glance", "Everything the committee needs on one page. Full workings follow in the Investment & Savings section.", tiles + bar)}</div>`;
+}
+function pvSubsidy() {
+  const n = subStage(), sub = S.sub || {}, cw = (13.333 - 1 - 6 * 0.12) / 7, amt = subAmount();
+  const cards = E.SUBSIDY_STAGES.map(([, t, d], i) => { const x = 0.5 + i * (cw + 0.12), done = i < n, now = i === n - 1;
+    return pbox(x, 1.45, cw, 2.75, `background:${now ? "#E6F3FF" : "#fff"};border:${now ? 2 : 1}px solid ${now ? "#1ABDFC" : "#DCE0EE"};border-radius:${PX(0.06)};box-sizing:border-box`,
+      pbox(0.18, 0.17, 0.46, 0.46, `border-radius:50%;background:${done ? "#1E8E5A" : "#1ABDFC"};color:#fff;display:grid;place-items:center;font-size:${PT(13)};font-weight:700`, done ? "✓" : String(i + 1))
+      + pbox(0.15, 0.73, cw - 0.3, 1.45, `font-size:${PT(8.5)};color:#2C2C3A`, `<b style="display:block;color:#131CA2;font-size:${PT(11)};margin-bottom:${PX(0.04)}">${esc(t)}</b>${esc(d)}`)
+      + pbox(0.15, 2.27, cw - 0.3, 0.36, `display:flex;align-items:center;font-size:${PT(8)};font-weight:700;color:${done ? "#1E8E5A" : "#6B6F80"}`, esc(SUB_OWNER[i]))); }).join("");
+  const status = n ? `Status today: stage ${n} of 7, ${E.SUBSIDY_STAGES[n - 1][1].toLowerCase()}${sub.dates && sub.dates[n] ? ` (since ${E.subDate(sub.dates[n])})` : ""}${sub.appNo ? `. Application no. ${sub.appNo}` : ""}.`
+    : "SolarSquare files the society's application on the portal right after the PO, and tracks every step to the credit.";
+  const body = cards + pbox(0.5, 4.45, 8.6, 0.72, `background:#131CA2;border-radius:${PX(0.08)};display:flex;align-items:center;padding:0 ${PX(0.25)};box-sizing:border-box;font-size:${PT(11.5)};color:#fff`, esc(status))
+    + pbox(9.3, 4.45, 3.53, 0.72, `background:#1ABDFC;border-radius:${PX(0.08)};display:grid;place-items:center;font-size:${PT(12)};font-weight:700;color:#fff`, "Track it on pmsuryaghar.gov.in")
+    + pbox(0.5, 6.76, 12.3, 0.28, `font-size:${PT(8)};color:#6B6F80`, "Timelines vary by state and DISCOM. The application number and every status update are visible on the national portal.");
+  return `<div class="slide16" data-zoom="Your subsidy, step by step">${pvFrame("Your Subsidy,", "Step by Step", `${amt ? E.rs(amt).replace("₹ ", "₹") : "The subsidy"} under PM Surya Ghar, claimed on the national portal and credited to the society's bank account.`, body)}</div>`;
+}
+let pvLast = { deck: "", sub: "" };
+function renderPreview() {
+  let deck, sub;
+  if (!R) { const msg = `<div class="empty">Add capacity, generation, rates and the tariff to see the deck.</div>`; deck = sub = msg; }
+  else {
+    const fig = (html, cap) => `<figure>${html}<figcaption>${cap}</figcaption></figure>`;
+    const ss = pvSubsidy();
+    deck = fig(pvCover(), "Slide 1 · Cover") + fig(pvGlance(), "Slide 2 · At a glance") + fig(ss, "Investment section · Your subsidy, step by step");
+    sub = fig(ss, `Updated ${new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`);
+  }
+  if (deck !== pvLast.deck) { $("#pvDeck").innerHTML = deck; pvLast.deck = deck; }
+  if (sub.replace(/Updated [^<]+/, "") !== pvLast.sub) { $("#pvSub").innerHTML = sub; pvLast.sub = sub.replace(/Updated [^<]+/, ""); }
+}
+document.addEventListener("click", (e) => {
+  const sl = e.target.closest(".pv .slide16[data-zoom]"); if (!sl) return;
+  $("#viewerT").textContent = "Loan proposal deck: " + sl.dataset.zoom;
+  $("#viewerB").innerHTML = `<div class="slide16">${sl.innerHTML}</div>`;
+  $("#viewer").showModal();
+});
 
 /* ───────── previews ───────── */
 document.addEventListener("click", (e) => {

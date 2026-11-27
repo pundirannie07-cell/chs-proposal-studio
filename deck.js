@@ -10,6 +10,33 @@
   const F = "Poppins";
   const W = 13.333, H = 7.5;
 
+  // USP document pages (A4 portrait), two per slide on a soft background
+  function uspSlides(pptx, pages) {
+    for (let i = 0; i < pages.length; i += 2) {
+      const sl = pptx.addSlide(); sl.background = { color: "EEF1F8" };
+      const pair = pages.slice(i, i + 2), h = H - 0.5, w = h * pair[0].w / pair[0].h, gap = 0.35, tot = pair.length * w + (pair.length - 1) * gap, x0 = (W - tot) / 2;
+      pair.forEach((pg, j) => {
+        const x = x0 + j * (w + gap);
+        sl.addShape(pptx.ShapeType.rect, { x: x - 0.02, y: 0.23, w: w + 0.04, h: h + 0.04, fill: { color: "FFFFFF" }, line: { color: "D9DCEB", width: 0.75 } });
+        sl.addImage({ data: pg.data, x, y: 0.25, w, h });
+      });
+    }
+  }
+  // "What societies say": the reference letter beside its key lines
+  function letterSlide(pptx, sl, letter, colors) {
+    const lh = 5.45, lw = lh * letter.w / letter.h;
+    sl.addShape(pptx.ShapeType.rect, { x: 0.48, y: 1.33, w: lw + 0.04, h: lh + 0.04, fill: { color: "FFFFFF" }, line: { color: "D9DCEB", width: 0.75 } });
+    sl.addImage({ data: letter.data, x: 0.5, y: 1.35, w: lw, h: lh });
+    const x = 0.5 + lw + 0.55, w = W - x - 0.5;
+    sl.addText("“A significant strength of Solar Square lies in their post-installation responsiveness.”", { x, y: 1.4, w, h: 1.25, fontFace: F, fontSize: 22, bold: true, color: colors.ink, margin: 0, valign: "top", fit: "shrink" });
+    const lines = ["From the initial stages, they took the effort to understand our specific energy requirements and proposed well-researched, customised options tailored to our premises.",
+      "Their team executed the project with precision, ensuring all systems were aligned with the proposed functionality.", "Based on our experience, we are happy to recommend Solar Square to others considering solar energy adoption."];
+    sl.addText(lines.map((t) => ({ text: t, options: { bullet: { code: "25A0" }, color: colors.text, fontSize: 12, paraSpaceAfter: 8 } })), { x, y: 2.8, w, h: 2.2, fontFace: F, margin: 0, valign: "top" });
+    sl.addShape(pptx.ShapeType.roundRect, { x, y: 5.15, w, h: 1.3, rectRadius: 0.07, fill: { color: colors.blue }, line: { color: colors.blue, width: 0 } });
+    sl.addText([{ text: "Silver Crest CHS Ltd\n", options: { bold: true, color: "FFFFFF", fontSize: 15 } }, { text: "Plot 29, Sector 25, Kamothe, Navi Mumbai · 135 kW rooftop solar\n", options: { color: "DDE3FF", fontSize: 11 } },
+      { text: "Signed by the Hon. Secretary and Hon. Chairman, 13 July 2025", options: { color: colors.cyan, fontSize: 10.5, bold: true } }], { x: x + 0.25, y: 5.2, w: w - 0.5, h: 1.2, fontFace: F, margin: 0, valign: "middle" });
+  }
+
   function buildDeck(PptxGenJS, s, R, assets, opts = {}) {
     const pptx = new PptxGenJS();
     pptx.layout = "LAYOUT_WIDE";
@@ -98,6 +125,8 @@
 
     /* 2b ─ Selected SolarSquare pitch / company slides */
     (assets.pitch || []).forEach((p) => fullImage(null, p));
+    if (assets.usp && assets.usp.length) uspSlides(pptx, assets.usp);
+    if (assets.letter) letterSlide(pptx, frame("What societies say about SolarSquare", "A reference letter from Silver Crest CHS, Kamothe, Navi Mumbai"), assets.letter, { ink: C.navy, text: C.ink, blue: C.blue, cyan: C.cyan });
 
     /* 2c ─ Societies map */
     if (assets.map) {
@@ -294,22 +323,20 @@
           showTitle: true, title: "Cumulative net savings — CAPEX vs ZIP (₹ lakh)", titleFontFace: F, titleFontSize: 11, titleColor: C.ink, valGridLine: { color: "E5E7F0", size: 0.5 }, catGridLine: { style: "none" }, ...lakhAxis });
     }
 
-    /* 9 ─ Bank loan (reducing balance) */
+    /* 9 ─ Loan options: 3, 4 or 5 years on the fixed terms of the loan proposal deck */
     {
-      const sl = frame("Bank loan option — reducing-balance EMI", `${E.pct(ln.rate, 1)} p.a. for ${ln.tenure} months on ${E.rs(ln.principal)} · full schedule in the attached Loan & Amortization workbook`);
-      const t = [["Down payment", E.rs(ln.down)], ["Loan amount", E.rs(ln.principal)], ["Monthly EMI", E.rs(ln.emi)], ["Total interest", E.rs(ln.totalInterest)]];
-      t.forEach(([k, v], i) => tile(sl, 0.5 + i * 3.13, 1.45, 2.95, 1.2, k, v, null, i === 2 ? C.blue : C.cyan));
-      const rows = ln.rows.slice(1);
-      const labels = rows.map((r) => "M" + r.m);
-      sl.addChart(pptx.ChartType.line, [
-        { name: "EMI", labels, values: rows.map((r) => Math.round(r.emi)) },
-        { name: "Solar savings", labels, values: rows.map((r) => Math.round(r.savings)) }],
-        { x: 0.5, y: 2.85, w: 6.3, h: 3.9, chartColors: [C.blue, C.cyan], lineSize: 2.5, lineDataSymbol: "none", showLegend: true, legendPos: "t", legendFontFace: F, legendFontSize: 10,
+      const LO = E.loanOptions(s, R)[R.v === "str" ? "st" : "se"], tn = [...LO.tenors].sort((a, b) => a.n - b.n);
+      const sl = frame("Loan options — 3, 4 or 5 years", `${Math.round(LO.dp * 100)}% down, ${E.pct(LO.rate, 1)} p.a. reducing balance on ${E.rs(LO.principal)} · full workings in the loan proposal deck`);
+      [["Paid on day 1", E.rs(LO.upfront)], ...tn.map((x) => [`EMI, ${x.years}-year loan`, E.rs(x.emi)])].forEach(([k, v], i) => tile(sl, 0.5 + i * 3.13, 1.45, 2.95, 1.2, k, v, null, i ? C.cyan : C.blue));
+      const labels = tn.map((x) => `${x.years} years`);
+      sl.addChart(pptx.ChartType.bar, [{ name: "Monthly EMI", labels, values: tn.map((x) => Math.round(x.emi)) }, { name: "Monthly solar savings (yr 1)", labels, values: tn.map(() => Math.round(LO.monthlySave)) }],
+        { x: 0.5, y: 2.85, w: 6.3, h: 3.9, barGrouping: "clustered", chartColors: [C.blue, C.cyan], showLegend: true, legendPos: "t", legendFontFace: F, legendFontSize: 10,
           showTitle: true, title: "Monthly EMI vs solar savings (₹)", titleFontFace: F, titleFontSize: 11, titleColor: C.ink, valGridLine: { color: "E5E7F0", size: 0.5 }, catGridLine: { style: "none" },
-          valAxisLabelFormatCode: "#,##0", valAxisLabelFontSize: 9, catAxisLabelFontSize: 8, valAxisMinVal: 0 });
-      sl.addChart(pptx.ChartType.area, [{ name: "Outstanding loan", labels, values: rows.map((r) => lk(r.close)) }],
-        { x: 7.0, y: 2.85, w: 5.85, h: 3.9, chartColors: ["9EDDF9"], showLegend: false, showTitle: true, title: "Outstanding loan balance (₹ lakh)", titleFontFace: F, titleFontSize: 11, titleColor: C.ink,
-          valGridLine: { color: "E5E7F0", size: 0.5 }, catGridLine: { style: "none" }, catAxisLabelFontSize: 8, ...lakhAxis });
+          valAxisLabelFormatCode: "#,##0", valAxisLabelFontSize: 9, catAxisLabelFontSize: 10, valAxisMinVal: 0, barGapWidthPct: 60 });
+      const yl = Array.from({ length: 26 }, (_, i) => "Y" + i);
+      sl.addChart(pptx.ChartType.line, tn.map((x) => ({ name: `${x.years}-yr loan`, labels: yl, values: LO.cash(x.n).map(lk) })),
+        { x: 7.0, y: 2.85, w: 5.85, h: 3.9, chartColors: [C.blue, C.cyan, "7C83D9"], lineSize: 2, lineDataSymbol: "none", showLegend: true, legendPos: "t", legendFontFace: F, legendFontSize: 10,
+          showTitle: true, title: "Society's cash position, 25 years (₹ lakh)", titleFontFace: F, titleFontSize: 11, titleColor: C.ink, valGridLine: { color: "E5E7F0", size: 0.5 }, catGridLine: { style: "none" }, ...lakhAxis });
     }
 
     /* 10 ─ Payment milestones (proposal schedule) */
@@ -393,7 +420,7 @@
     {
       const sl = frame("Next steps", "What the committee needs to do to get the plant running");
       const steps = [["Approve the design", "Review the layout, SLD and 3-D model — within 7 days keeps the timeline on track."],
-        ["Choose the option & finance route", `SolarEdge or String; CAPEX, ZIP (${Math.round(s.dp * 100)}% down) or bank loan.`],
+        ["Choose the option & finance route", `SolarEdge or String; CAPEX, ZIP (${Math.round(s.dp * 100)}% down) or a 3 to 5-year loan.`],
         ["Release the PO with 15% advance", "Locks pricing and module availability; the 120-day clock starts."],
         ["Share society documents", "Electricity bills, registration, board resolution and site access for the engineering visit."],
         ["Installation → net metering → subsidy", "SolarSquare handles DISCOM and PM Surya Ghar paperwork end-to-end."]];
@@ -689,14 +716,13 @@
         { x: 0.5, y: 1.4, w: 12.3, h: 5.3, barGrouping: "stacked", chartColors: ["A9B0E8", C.blue], showLegend: true, legendPos: "t", legendFontFace: F, valAxisLabelFormatCode: "#,##0.0",
           valGridLine: { color: "E5E7F0", size: 0.5 }, catGridLine: { style: "none" }, catAxisLabelFontSize: 9, valAxisLabelFontSize: 9, barGapWidthPct: 35 }); }
     { const sl = K.frame("OPEX vs CAPEX vs ZIP vs loan", "Cumulative net savings over 25 years (₹ lakh)");
-      const L25 = E.loan({ cost: cz.capex.cost, dpPct: s.loanDp, rate: R.loan.rate, tenure: R.loan.tenure, subsidy: cz.capex.subsidy, subsidyMonth: s.subsidyMonth, savingsByYear: cz.zip.years.map((y) => y.F), start: R.start, horizon: 300 });
-      const lyr = L25.rows.filter((r) => r.m > 0 && r.m % 12 === 0), yrs = O.years.map((y) => "Y" + y.year);
+      const LO = E.loanOptions(s, R)[R.v === "str" ? "st" : "se"], lc = LO.cash(60), yrs = O.years.map((y) => "Y" + y.year);
       sl.addChart(pptx.ChartType.line, [{ name: "OPEX", labels: yrs, values: O.years.map((y) => lk(y.cumNet)) }, { name: "CAPEX", labels: yrs, values: cz.capex.years.map((y) => lk(y.M)) },
-        { name: "ZIP", labels: yrs, values: cz.zip.years.map((y) => lk(y.M)) }, { name: "Bank loan", labels: yrs, values: lyr.map((r) => lk(r.cumNet)) }],
+        { name: "ZIP", labels: yrs, values: cz.zip.years.map((y) => lk(y.M)) }, { name: "5-yr loan", labels: yrs, values: lc.slice(1).map(lk) }],
         { x: 0.5, y: 1.4, w: 7.6, h: 5.3, chartColors: ["F5A623", C.blue, C.cyan, "7C83D9"], lineSize: 2.5, lineDataSymbol: "none", showLegend: true, legendPos: "t", legendFontFace: F, catAxisLabelPos: "low",
           valAxisLabelFormatCode: "#,##0.0", valGridLine: { color: "E5E7F0", size: 0.5 }, catGridLine: { style: "none" }, catAxisLabelFontSize: 8, valAxisLabelFontSize: 9 });
       K.table(sl, ["", "Day 1", "10 yrs", "25 yrs"], [["OPEX", E.lakh(O.deposit), E.lakh(O.sav10), E.lakh(O.sav25)], ["CAPEX", E.lakh(cz.capex.cost), E.lakh(cz.capex.sav10), E.lakh(cz.capex.sav25)],
-        ["ZIP", E.lakh(cz.zip.down), E.lakh(cz.zip.sav10), E.lakh(cz.zip.sav25)], ["Loan", E.lakh(L25.down), E.lakh(lyr[9].cumNet), E.lakh(lyr[24].cumNet)]],
+        ["ZIP", E.lakh(cz.zip.down), E.lakh(cz.zip.sav10), E.lakh(cz.zip.sav25)], ["5-yr loan", E.lakh(LO.upfront), E.lakh(lc[10]), E.lakh(lc[25])]],
         { x: 8.35, w: 4.5, colW: [1.05, 1.15, 1.15, 1.15], fontSize: 10 }); }
     { const sl = K.frame("Is OPEX right for your society?", "Choose by what the committee values most");
       const pro = ["No capital outlay beyond the deposit", "Savings from the first bill", "Maintenance is the operator's job during the term", "Plant transfers to the society after the term"];
@@ -704,7 +730,7 @@
       [[pro, "WHY SOCIETIES CHOOSE OPEX", "1E8E5A", "EEF9F3", "✓"], [con, "WHAT TO WEIGH", "B8402C", "FFF4F1", "•"]].forEach(([arr, t, col, fill, m], i) => { const x = 0.5 + i * 6.25;
         sl.addShape(pptx.ShapeType.roundRect, { x, y: 1.5, w: 6.0, h: 4.9, rectRadius: 0.08, fill: { color: fill }, line: { color: fill, width: 0 } });
         sl.addText([{ text: t + "\n\n", options: { bold: true, color: col, fontSize: 11, charSpacing: 1 } }, ...arr.map((a) => ({ text: `${m} ${a}\n\n`, options: { color: C.ink, fontSize: 14 } }))], { x: x + 0.3, y: 1.7, w: 5.4, h: 4.5, fontFace: F, margin: 0, valign: "top" }); }); }
-    K.contact(["Techno-commercial proposal (CAPEX)", "CAPEX vs ZIP workbook", "Loan & amortization schedule", "This OPEX plan"]);
+    K.contact(["Techno-commercial proposal (CAPEX)", "CAPEX vs ZIP workbook", "Loan proposal deck (3, 4, 5-year EMIs)", "This OPEX plan"]);
     return pptx;
   }
 
@@ -815,10 +841,11 @@
     /* ── section plan (for "What's inside" slide numbers) ── */
     const pick = (a, b) => { const out = []; for (let n = a; n <= b; n++) { const k = "p" + String(n).padStart(2, "0"); if (P[k]) out.push(P[k]); } return out; };
     const why = pick(2, 20), quality = pick(21, 49), designN = design.length || 2;
+    const usp = (assets && assets.usp) || [], letter = assets && assets.letter, ch1 = why.length + Math.ceil(usp.length / 2) + (letter ? 1 : 0);
     const sec = []; let at = 4;
-    sec.push([at, at + why.length]); at += why.length + 1;
+    sec.push([at, at + ch1]); at += ch1 + 1;
     sec.push([at, at + designN + 1]); at += designN + 2;
-    sec.push([at, at + 11]); at += 12;
+    sec.push([at, at + 12]); at += 13;
     sec.push([at, at + quality.length - 1]); at += quality.length;
     sec.push([at, at + 5]);
 
@@ -847,19 +874,7 @@
     {
       const sl = frame(soc, "at a Glance", "Everything the committee needs on one page. Full workings follow in the Investment & Savings section.");
       const gx = 0.5, gw = (W - 1 - 0.4) / 3, gh = 1.22, ys = [1.38, 2.76, 4.14];
-      const minEmi = Math.min(LO.se.tenors[0].emi, LO.st.tenors[0].emi);
-      const yrs = Math.max(1, Math.round(RR.paybackMonths / 12));
-      const T = [
-        ["System size", `${cap} kWp`, s.modules ? `${s.modules} ${s.panelBrand || ""} panels × ${s.moduleWp} Wp`.replace(/\s+/g, " ") : "", "plain"],
-        wings ? ["Rooftops", `${wings} wings`, `${wingNames ? wingNames + ", " : ""}SolarSquare ${structShort} structure`, "plain"] : ["Mounting", "SolarSquare WindPro", structShort, "plain"],
-        ["Year-1 generation", `${E.inr(se.y1Gen)} units`, `SolarEdge · String: ${E.inr(st.y1Gen)} units`, "plain"],
-        ["PM Surya Ghar subsidy", RS(se.subsidy), `₹${E.inr(s.subsidyPerKw)} per kWp, credited to the society`, "plain"],
-        ["Year-1 savings", `${LM(save.se)} / month`, `SolarEdge · String: ${LM(save.st)} / month`, "plain"],
-        ["Payback", `About ${yrs} year${yrs > 1 ? "s" : ""}`, `SolarEdge ${months(se)} months · String ${months(st)} months`, "plain"],
-        [seLab, RS(se.post), `incl. GST · ${RS(se.net)} after subsidy`, "navy"],
-        [stLab, RS(st.post), `incl. GST · ${RS(st.net)} after subsidy`, "cyan"],
-        ["Loan option", `EMI from ${RS(minEmi)}`, `5-yr loan · ${allCover ? "savings exceed the EMI in every option" : LO.st.tenors[0].left >= 0 ? "savings exceed this EMI" : `savings cover ${Math.round(save.st / LO.st.tenors[0].emi * 100)}% of the EMI`}`, "light"],
-      ];
+      const T = E.deckFacts(s, R).tiles;
       T.forEach(([l, v, sb, sty], i) => tile(sl, gx + (i % 3) * (gw + 0.2), ys[Math.floor(i / 3)], gw, gh, l, v, sb, sty));
       bar(sl, 0.5, 5.56, W - 1, 0.5, ["25-year net savings after paying for the plant: ", [CR(net25.se)], " with SolarEdge and ", [CR(net25.st)], " with String."], 12);
     }
@@ -883,6 +898,8 @@
 
     /* 01 ─ why SolarSquare */
     divider("01", "Why SolarSquare", "The team, the track record and the certifications behind your society's solar plant.");
+    if (usp.length) uspSlides(pptx, usp);
+    if (letter) letterSlide(pptx, frame("What Societies", "Say", "A reference letter from Silver Crest CHS, Kamothe, Navi Mumbai"), letter, { ink: D.ink, text: D.text, blue: D.blue, cyan: D.cyan });
     why.forEach(full);
 
     /* 02 ─ your project */
@@ -1056,6 +1073,27 @@
         : ["In effect, the subsidy returns most of the upfront and solar savings pay the EMIs, so ", `${soc} keeps its fund almost untouched.`], 12.5);
     }
     {
+      const sub = s.sub || {}, stage = Math.max(0, Math.min(7, Number(sub.stage) || 0));
+      const sl = frame("Your Subsidy,", "Step by Step", `${RS(se.subsidy)} under PM Surya Ghar, claimed on the national portal and credited to the society's bank account.`,
+        "Timelines vary by state and DISCOM. The application number and every status update are visible on the national portal.");
+      const owner = ["Society, with our help", "SolarSquare", "DISCOM", "SolarSquare", "DISCOM", "SolarSquare + society", "Government"];
+      const cw = (W - 1 - 6 * 0.12) / 7;
+      E.SUBSIDY_STAGES.forEach(([, t, d], i) => {
+        const x = 0.5 + i * (cw + 0.12), done = i < stage, now = i === stage - 1, col = done ? D.green : D.line;
+        sl.addShape(pptx.ShapeType.roundRect, { x, y: 1.45, w: cw, h: 2.75, rectRadius: 0.06, fill: { color: now ? D.hl : D.white }, line: { color: now ? D.cyan : D.line, width: now ? 1.5 : 0.75 } });
+        sl.addShape(pptx.ShapeType.ellipse, { x: x + 0.18, y: 1.62, w: 0.46, h: 0.46, fill: { color: done ? D.green : D.cyan }, line: { color: done ? D.green : D.cyan, width: 0 } });
+        sl.addText(done ? "✓" : String(i + 1), { x: x + 0.18, y: 1.62, w: 0.46, h: 0.46, fontFace: F, fontSize: 13, bold: true, color: D.white, align: "center", valign: "middle", margin: 0 });
+        sl.addText([{ text: t + "\n", options: { bold: true, color: D.blue, fontSize: 11 } }, { text: d, options: { color: D.text, fontSize: 8.5 } }], { x: x + 0.15, y: 2.18, w: cw - 0.3, h: 1.45, fontFace: F, margin: 0, valign: "top" });
+        sl.addText(owner[i], { x: x + 0.15, y: 3.72, w: cw - 0.3, h: 0.36, fontFace: F, fontSize: 8, bold: true, color: col === D.green ? D.green : D.muted, margin: 0, valign: "middle" });
+      });
+      const status = stage ? `Status today: stage ${stage} of 7, ${E.SUBSIDY_STAGES[stage - 1][1].toLowerCase()}${sub.dates && sub.dates[stage] ? ` (since ${E.subDate(sub.dates[stage])})` : ""}${sub.appNo ? `. Application no. ${sub.appNo}` : ""}.`
+        : "SolarSquare files the society's application on the portal right after the PO, and tracks every step to the credit.";
+      bar(sl, 0.5, 4.45, 8.6, 0.72, [status], 11.5);
+      sl.addShape(pptx.ShapeType.roundRect, { x: 9.3, y: 4.45, w: 3.53, h: 0.72, rectRadius: 0.08, fill: { color: D.cyan }, line: { color: D.cyan, width: 0 } });
+      sl.addText([{ text: "Track it on pmsuryaghar.gov.in", options: { bold: true, color: D.white, hyperlink: { url: E.PMSG_URL, tooltip: "PM Surya Ghar: Muft Bijli Yojana national portal" } } }],
+        { x: 9.3, y: 4.45, w: 3.53, h: 0.72, fontFace: F, fontSize: 12, align: "center", valign: "middle", margin: 0 });
+    }
+    {
       const sl = frame("25-Year Cash Position", "with a 5-Year Loan", "The society's running balance: upfront paid, subsidy received, savings in, EMIs out.");
       const cs = LO.se.cash(60), cst = LO.st.cash(60), yl = cs.map((_, i) => String(i));
       lineChart(sl, yl, [["SolarEdge", cs.map((v) => Math.round(v / 1e3) / 100)], ["String", cst.map((v) => Math.round(v / 1e3) / 100)]],
@@ -1097,6 +1135,7 @@
       const cw = (W - 1 - 0.6) / 4;
       cards.forEach(([ic, t, d], i) => {
         const x = 0.5 + i * (cw + 0.2), y = 1.35;
+        if (i === 0) sl.addText([{ text: "Check the scheme on pmsuryaghar.gov.in", options: { color: D.cyan, bold: true, hyperlink: { url: E.PMSG_URL } } }], { x: x + 0.18, y: y + 2.85, w: cw - 0.36, h: 0.3, fontFace: F, fontSize: 9, margin: 0 });
         sl.addShape(pptx.ShapeType.roundRect, { x, y, w: cw, h: 3.3, rectRadius: 0.06, fill: { color: D.white }, line: { color: D.line, width: 0.75 } });
         sl.addShape(pptx.ShapeType.rect, { x: x + 0.05, y, w: cw - 0.1, h: 0.06, fill: { color: D.cyan }, line: { color: D.cyan, width: 0 } });
         sl.addText(ic, { x: x + 0.18, y: y + 0.2, w: 0.6, h: 0.45, fontSize: 22, margin: 0 });
@@ -1155,7 +1194,7 @@
       });
       sl.addShape(pptx.ShapeType.roundRect, { x: 8.45, y: 2.55, w: 4.0, h: 2.0, rectRadius: 0.08, fill: { color: D.white }, line: { color: D.white, width: 0 } });
       sl.addText([{ text: "YOUR SOLARSQUARE CONTACT\n", options: { color: D.cyan, bold: true, fontSize: 8.5, charSpacing: 1 } }, { text: s.sign.name + "\n", options: { color: D.blue, bold: true, fontSize: 16 } },
-        { text: s.sign.designation.replace("Manager CHS", "Manager – CHS") + "\n\n", options: { color: D.muted, fontSize: 9 } }, { text: `📞 ${s.sign.phone}\n✉️ ${s.sign.email}\n🌐 solarsquare.in`, options: { color: D.text, fontSize: 10 } }],
+        { text: s.sign.designation.replace("Manager CHS", "Manager – CHS") + "\n\n", options: { color: D.muted, fontSize: 9 } }, { text: `📞 ${s.sign.phone}\n✉️ ${s.sign.email}\n🌐 solarsquare.in\n`, options: { color: D.text, fontSize: 10 } }, { text: "☀️ Subsidy portal: pmsuryaghar.gov.in", options: { color: D.blue, fontSize: 10, bold: true, hyperlink: { url: E.PMSG_URL } } }],
         { x: 8.7, y: 2.68, w: 3.6, h: 1.8, fontFace: F, margin: 0, valign: "top" });
       footBar(sl, true);
     }

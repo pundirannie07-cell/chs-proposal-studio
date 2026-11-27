@@ -15,27 +15,31 @@ Generated files (all built in the browser, nothing is uploaded):
   01_Proposal/TC_Proposal_<Society>.docx          techno-commercial proposal (DOCX template + {{PLACEHOLDERS}})
   02_Decks/<Society>_Society_Deck.pptx            pitch deck: snapshot, design pages, pitch slides, map, high-rise,
                                                   SolarEdge vs String, CAPEX, ZIP, loan, milestones, warranty, videos, SOPs
-  02_Decks/<Society>_Loan_Plan.pptx               8 slides: design, loan structure, EMI vs savings, year by year, loan vs CAPEX/ZIP
+  02_Decks/<Society>_Solar_Proposal_SE<r>_String<r>.pptx  loan proposal deck (~95 slides): cover, at a glance, USP pages,
+                                                  "What societies say" (Silver Crest letter), pitch, design, 3/4/5-yr EMIs for
+                                                  both options, "Your subsidy, step by step" (live stage + pmsuryaghar.gov.in link)
   02_Decks/<Society>_OPEX_Plan.pptx               8 slides: zero-investment ₹/unit plan vs CAPEX, ZIP and loan
   03_Financials/<Society>_ROI_Calculations.xlsx   SolarEdge + String, 25-yr cash flows, XIRR (template patched, formulas kept)
-  03_Financials/<Society>_CAPEX_vs_ZIP.xlsx       upfront vs 10% down + flat-rate EMI (template patched)
-  03_Financials/<Society>_Loan_Amortization.xlsx  reducing-balance EMI schedule (ExcelJS, live formulas)
-  04_Purchase_Order/Purchase_Order_<Society>.docx PO on the customer's letterhead; milestones 15/15/30/30/5/5
+  03_Financials/<Society>_CAPEX_vs_ZIP[_SolarEdge|_String].xlsx  upfront vs 10% down + flat-rate EMI (template patched)
+  04_Purchase_Order/Purchase_Order_<Society>[_SolarEdge|_String].docx  PO on the letterhead; milestones 15/15/30/30/5/5
+                                                  (S.both = true builds one PO and one CAPEX vs ZIP per option: ids po/poStr, capex/capexStr)
   05_MoM/<Society>_MoM.txt                        WhatsApp-ready 8-point minutes
-  06_Why_SolarSquare/                             videos, 3 installation SOP PDFs, MMR map, high-rise PDF, brochures
+  06_Why_SolarSquare/                             USP document, Silver Crest reference letter, videos, 3 SOP PDFs, MMR map, high-rise PDF
   07_Vendor_Comparison/<Society>_Vendor_Comparison.pptx  13 slides, SolarSquare vs up to 3 competitor quotes (100-point rubric)
   07_Vendor_Comparison/<Society>_Vendor_Comparison.xlsx  live-formula analysis: Summary, Scoring, Quote terms (dropdowns),
                                                   Pricing, Red flags & questions, Method
 Plus: drop competitor quotes (PDF/DOCX/TXT or pasted text) and they are read into the comparison template
 (E.extractQuote; optional "Fill the gaps with Claude" inside claude.ai), a downloads library, a pre-filled Gmail/Outlook
 email, save/open project as .json, pack presets with per-document on/off, light/dark/auto theme, a "What if" tariff/rate
-simulator, and a live KPI rail with 4 charts (payback, CAPEX vs ZIP, loan EMI, all four payment options).
+simulator, a live KPI rail with 3 chart tabs (payback, CAPEX vs ZIP, all four payment options), a PM Surya Ghar subsidy
+tracker (step 8 + a strip in the banner on every step, S.sub = {stage 0-7, dates, appNo, consumerNo}, E.SUBSIDY_STAGES,
+E.PMSG_URL) and a live HTML preview of the loan deck's cover, at-a-glance and subsidy slides (container-query units, E.deckFacts).
 
 ## 2. Architecture (no server, no build step)
 - Hosting: GitHub Pages serves the `gh-pages` branch root as-is (`.nojekyll`). Push = deploy (about 1 minute).
 - `index.html`   UI + controller (vanilla JS, one <script>). Layout: top bar · step sidebar · ONE step panel at a time ·
-                 summary rail. PANELS (7 steps, URL #step-<id>): project (design+project), money (rates+finance+OPEX),
-                 compare, deck (slides+proof), docs (po+minutes), media (downloads library), send (signoff+email).
+                 summary rail. PANELS (8 steps, URL #step-<id>): project (design+project), money (rates+finance+OPEX),
+                 compare, deck (slides+proof), docs (po+minutes), media (downloads library), send (signoff+email+sheet), subsidy (PM Surya Ghar tracker).
                  A photo banner + KPI strip sit above the active step. Rail = net investment, Generate (presets,
                  per-document checkboxes), chart tabs, What-if sliders. "How the society pays" shows one plan's
                  fields at a time (ZIP / loan / OPEX; UI only, all plans stay in the pack). Header: phone view.
@@ -62,7 +66,10 @@ simulator, and a live KPI rail with 4 charts (payback, CAPEX vs ZIP, loan EMI, a
 
 ## 3. Business rules you must not break
 - Rates are ₹/Wp pre-GST; GST 8.9% blended; subsidy ₹18,000/kWp (editable); AMC from year 6; degradation 2% then 0.95%/yr.
-- Bank loan = reducing-balance EMI. Default rate 17% (< 50 kWp) or 15% (>= 50 kWp). ZIP = flat rate from the table.
+- Loans run on fixed terms (no bank-loan inputs): 3, 4, 5 years, 20% down, 1% processing fee + 18% GST, 0.3% stamp duty,
+  reducing-balance rate from the table 17% (< 50 kWp) or 15% (>= 50 kWp) (E.loanOptions). ZIP = flat rate from the table.
+- Inverter options: S.variant is the lead option; S.both = true adds the other (SolarEdge leads when both are on). At least one
+  option is always on.
 - PO milestones must total 100% (default 15/15/30/30/5/5). Offer validity = PO date + 15 days when blank.
 - OPEX: society pays a fixed ₹/unit (default half the grid tariff) for `term` years (default 10), deposit 10%,
   then the plant transfers to the society. No subsidy under OPEX.

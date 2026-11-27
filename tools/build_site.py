@@ -22,7 +22,7 @@ if not sep:
     sys.exit("app/index.html has no </style>; can't split head from body")
 
 DESC = ("Upload a SolarSquare design PDF and download the full housing-society proposal pack: proposal, "
-        "pitch, comparison, loan and OPEX decks, ROI, CAPEX vs ZIP and loan workbooks, PO and MoM.")
+        "pitch, comparison, loan and OPEX decks, ROI and CAPEX vs ZIP workbooks, PO, MoM and a PM Surya Ghar subsidy tracker.")
 page = f"""<!doctype html>
 <html lang="en">
 <head>

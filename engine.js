@@ -305,7 +305,8 @@
       amcYears: 5, milestones: E.PO_MILESTONES.map(([p, n]) => ({ pct: p, name: n })),
     },
     notes: "", pending: ["", "", "", ""],
-    library: { sve: true, mahi: true, sops: true, map: true, highrise: true },
+    library: { sve: true, mahi: true, sops: true, map: true, highrise: true, usp: true, letter: true },
+    both: false, sub: { stage: 0, dates: {}, appNo: "", consumerNo: "" },
     opex: { ppa: 0, ppaEsc: 0, term: 10, depositPct: 0.10 },
     vendors: [],
     mail: { to: "", cc: "", subject: "", body: "", edited: false },
@@ -1269,7 +1270,8 @@
       "Shading loss (%)", "Tariff (₹/unit)", "SolarEdge rate (₹/Wp)", "String rate (₹/Wp)", "Subsidy (₹)", "SolarEdge cost incl. GST (₹)", "String cost incl. GST (₹)",
       "SolarEdge net investment (₹)", "String net investment (₹)", "SolarEdge year-1 savings (₹)", "String year-1 savings (₹)", "SolarEdge payback (months)", "String payback (months)",
       "SolarEdge XIRR", "String XIRR", "SolarEdge 25-yr net (₹)", "String 25-yr net (₹)", "Option in PO", "Loan rate", "Loan down payment", "SolarEdge 5-yr EMI (₹)",
-      "String 5-yr EMI (₹)", "Competitors scored", "SolarSquare score", "Best competitor score", "Prepared by", "Status"],
+      "String 5-yr EMI (₹)", "Competitors scored", "SolarSquare score", "Best competitor score", "Prepared by", "Status", "Subsidy stage", "Subsidy application no.",
+      "Consumer no.", "Stage date"],
     loans: ["Project ID", "Society", "Option", "Tenor (years)", "Down payment (₹)", "Loan amount (₹)", "Processing fee (₹)", "Stamp duty (₹)", "Total upfront (₹)", "Interest rate",
       "EMI (₹)", "Monthly saving yr 1 (₹)", "Left with society (₹)", "Total interest (₹)", "25-yr net gain (₹)", "Updated"],
     vendors: ["Project ID", "Society", "Vendor", "Rate (₹/Wp)", "Net ₹/Wp after subsidy", "Score / 100", "Verdict", "Tech", "Pricing", "Warranty", "Service", "Vendor profile", "Execution",
@@ -1283,8 +1285,9 @@
     const best = sc.slice(1).reduce((m, x) => Math.max(m, x.total), 0);
     const projects = [[id, ts, s.society, s.location || "", r2(s.capacity), s.modules || "", s.moduleWp || "", s.wings || "", s.seGen, s.strGen, s.shading || "", s.tariff, s.seRate, s.strRate,
       n0(se.subsidy), n0(se.post), n0(st.post), n0(se.net), n0(st.net), n0(se.y1Savings), n0(st.y1Savings), r2(se.paybackMonths), r2(st.paybackMonths), Number(se.xirr.toFixed(4)),
-      Number(st.xirr.toFixed(4)), n0(se.lifetime - se.net), n0(st.lifetime - st.net), s.variant === "str" ? "String" : "SolarEdge", R.loan.rate, LO.se.dp, n0(LO.se.tenors[0].emi),
-      n0(LO.st.tenors[0].emi), vs.length - 1, r2(sc[0].total), vs.length > 1 ? r2(best) : "", (s.sign && s.sign.name) || "", "Proposal"]];
+      Number(st.xirr.toFixed(4)), n0(se.lifetime - se.net), n0(st.lifetime - st.net), s.both ? "SolarEdge + String" : s.variant === "str" ? "String" : "SolarEdge", R.loan.rate, LO.se.dp, n0(LO.se.tenors[0].emi),
+      n0(LO.st.tenors[0].emi), vs.length - 1, r2(sc[0].total), vs.length > 1 ? r2(best) : "", (s.sign && s.sign.name) || "", (s.sub && s.sub.stage) >= 7 ? "Subsidy credited" : (s.sub && s.sub.stage) >= 4 ? "Installed" : (s.sub && s.sub.stage) >= 1 ? "Subsidy applied" : "Proposal",
+      ...E.subsidyCells(s)]];
     const loans = [];
     for (const [k, lab] of [["se", "SolarEdge"], ["st", "String"]]) {
       const o = LO[k];
@@ -1294,6 +1297,47 @@
     const vendors = vs.map((v, i) => { const x = sc[i]; return [id, s.society, v.name, v.rate === "" || v.rate === undefined ? "" : Number(v.rate), x.netWp === null ? "" : r2(x.netWp), r2(x.total), x.verdict,
       ...E.RUBRIC.map(([c]) => Math.round(x.cats[c])), x.flags.join("; "), x.missing.join(", "), ts]; });
     return { id, projects, loans, vendors };
+  };
+
+  /* ───────────── PM Surya Ghar subsidy tracking ───────────── */
+  E.PMSG_URL = "https://pmsuryaghar.gov.in/#/";
+  E.SUBSIDY_STAGES = [
+    ["registered", "Registered", "Society registered on the PM Surya Ghar portal with its consumer number"],
+    ["applied", "Applied", "Rooftop solar application submitted, with SolarSquare as the vendor"],
+    ["feasibility", "Feasibility approved", "DISCOM technical feasibility approved"],
+    ["installed", "Installed", "Plant installed and handed over by SolarSquare"],
+    ["netmeter", "Net meter & inspection", "Net meter fitted and DISCOM inspection done"],
+    ["commissioned", "Commissioning certificate", "Certificate generated on the portal and bank details submitted"],
+    ["credited", "Subsidy credited", "Subsidy credited to the society's bank account"]];
+  E.subDate = (x) => (/^\d{4}-\d{2}-\d{2}$/.test(String(x || "")) ? E.longDate(E.parseDate(x)) : String(x || ""));
+  E.subsidyCells = (s) => {
+    const sub = s.sub || {}, n = Math.max(0, Math.min(7, Number(sub.stage) || 0));
+    return [n ? `${n}. ${E.SUBSIDY_STAGES[n - 1][1]}` : "Not started", sub.appNo || "", sub.consumerNo || "", n ? E.subDate(sub.dates && sub.dates[n]) : ""];
+  };
+
+  /* ───────────── loan proposal deck "at a glance" tiles (shared by the deck and the live preview) ───────────── */
+  E.deckFacts = (s, R) => {
+    const se = R.roi.se, st = R.roi.st, LO = E.loanOptions(s, R);
+    const RS = (v) => (v < 0 ? "−₹" : "₹") + E.inr(Math.abs(v)), LK = (v) => `₹${(v / 1e5).toFixed(2)} L`, LM = (v) => (Math.abs(v) >= 1e5 ? LK(v) : RS(v)), CR = (v) => `₹${(v / 1e7).toFixed(2)} Cr`;
+    const net25 = { se: se.lifetime - se.net, st: st.lifetime - st.net }, rec = net25.se >= net25.st ? "se" : "st", RR = R.roi[rec];
+    const save = { se: se.y1Savings / 12, st: st.y1Savings / 12 }, months = (r) => Math.round(r.paybackMonths), cap = E.fmtCap(s.capacity);
+    const wings = Number(s.wings) || 0, wingNames = String(s.wingNames || "").trim();
+    const structShort = String(s.structure || "WindPro Mount").replace(/\s*Mount\b/i, "").replace(/\s*[–-]\s*/, " ").replace(/\s*elevated\s*/i, " ").replace(/\s+/g, " ").trim();
+    const allCover = ["se", "st"].every((k) => LO[k].tenors.every((t) => t.left >= 0));
+    const minEmi = Math.min(LO.se.tenors[0].emi, LO.st.tenors[0].emi), yrs = Math.max(1, Math.round(RR.paybackMonths / 12));
+    const tiles = [
+      ["System size", `${cap} kWp`, s.modules ? `${s.modules} ${s.panelBrand || ""} panels × ${s.moduleWp} Wp`.replace(/\s+/g, " ") : "", "plain"],
+      wings ? ["Rooftops", `${wings} wings`, `${wingNames ? wingNames + ", " : ""}SolarSquare ${structShort} structure`, "plain"] : ["Mounting", "SolarSquare WindPro", structShort, "plain"],
+      ["Year-1 generation", `${E.inr(se.y1Gen)} units`, `SolarEdge · String: ${E.inr(st.y1Gen)} units`, "plain"],
+      ["PM Surya Ghar subsidy", RS(se.subsidy), `₹${E.inr(s.subsidyPerKw)} per kWp, credited to the society`, "plain"],
+      ["Year-1 savings", `${LM(save.se)} / month`, `SolarEdge · String: ${LM(save.st)} / month`, "plain"],
+      ["Payback", `About ${yrs} year${yrs > 1 ? "s" : ""}`, `SolarEdge ${months(se)} months · String ${months(st)} months`, "plain"],
+      [`SolarEdge @ ₹${s.seRate}/Wp`, RS(se.post), `incl. GST · ${RS(se.net)} after subsidy`, "navy"],
+      [`String @ ₹${s.strRate}/Wp`, RS(st.post), `incl. GST · ${RS(st.net)} after subsidy`, "cyan"],
+      ["Loan option", `EMI from ${RS(minEmi)}`, `5-yr loan · ${allCover ? "savings exceed the EMI in every option" : LO.st.tenors[0].left >= 0 ? "savings exceed this EMI" : `savings cover ${Math.round(save.st / LO.st.tenors[0].emi * 100)}% of the EMI`}`, "light"],
+    ];
+    return { se, st, LO, net25, rec, RR, save, cap, wings, wingNames, structShort, allCover, tiles, RS, LK, LM, CR, months, soc: s.society || "Your society",
+      bar: [`25-year net savings after paying for the plant: `, CR(net25.se), ` with SolarEdge and `, CR(net25.st), ` with String.`] };
   };
 
   root.Engine = E;
