@@ -78,16 +78,17 @@ simulator, and a live KPI rail with 4 charts (payback, CAPEX vs ZIP, loan EMI, a
 - Inside claude.ai the page uses `window.claude.use("downloads")`; keep both paths. Never require a login.
 - Keep every generated file under ~50 MB; the pack ZIP is ~25 MB with videos.
 
-## 5. Style and quality bar ("dusk over the rooftop" design system)
-- Dark by default (theme toggle: dark, light, auto; stored in localStorage "ps.theme2"). All colours are CSS tokens on
-  :root with light overrides under :root[data-theme="light"] and the auto media query; reuse tokens, never hard-code.
-- Palette: night #0A121C, glass panels rgba(17,27,40,.74), ink #F2EFE8, mute #97A3B2, sun gold #E8C37A (money figures and
-  the single primary action, Generate), violet #8B7CFF (selection, active step, focus), mint #3EE0A2 (savings, complete),
-  SolarSquare sky #1ABDFC (second chart series). Rose for errors, amber for "read from a quote, check it".
+## 5. Style and quality bar (SolarSquare blue design system)
+- Deep SolarSquare blue by default (theme toggle: dark blue, light, auto; stored in localStorage "ps.theme2"). All colours
+  are CSS tokens on :root with light overrides under :root[data-theme="light"] and the auto media query; reuse tokens.
+- Palette (no yellow, no black): night #0A1157, glass panels rgba(22,34,150,.5), ink #F5F8FF, mute #A9B6EA, sky blue
+  --hi #3FD0FF (money figures and the single primary action, Generate), periwinkle --sel #8FB0FF (selection, active
+  step, focus), mint #3EE0A2 (savings, complete), rose for errors, --info light blue for "read from a quote, check it".
+  Light theme: white panels, SolarSquare blue #131CA2 for figures and the Generate button.
 - Type: Instrument Serif for step titles and rupee figures; Outfit for everything else. Sentence case labels, no tracked
   ALL-CAPS eyebrows, no arrow characters in button text (use the #i-left / #i-right icons).
-- One loud element: the step banner (real SolarSquare rooftop photo from assets/banner/<step>.jpg + serif title + live
-  "Net after subsidy"). Keep everything else quiet: glass cards, hairline borders, no decorative gradients.
+- One loud element: the step banner (real SolarSquare rooftop photo from assets/banner/<step>.jpg under a blue overlay,
+  serif title, live "Net after subsidy"). Keep everything else quiet: glass cards, hairline borders.
 - The SolarSquare logo stays in the header (logo_white.png on dark, logo.png on light). Documents keep the SolarSquare
   brand (blue #131CA2, cyan #1ABDFC, Poppins in decks); the UI theme never changes the generated files.
 - Mobile: no horizontal page scroll at 390 px; tables scroll inside their own box. Respect prefers-reduced-motion.
