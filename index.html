@@ -1,0 +1,1332 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="Upload a SolarSquare design PDF and download the full housing-society proposal pack: proposal, pitch, comparison, loan and OPEX decks, ROI, CAPEX vs ZIP and loan workbooks, PO and MoM.">
+<meta property="og:title" content="CHS Proposal Studio">
+<meta property="og:description" content="Upload a SolarSquare design PDF and download the full housing-society proposal pack: proposal, pitch, comparison, loan and OPEX decks, ROI, CAPEX vs ZIP and loan workbooks, PO and MoM.">
+<meta property="og:image" content="thumb.jpg">
+<meta name="robots" content="noindex">
+<link rel="icon" type="image/png" href="assets/deck/logo.png">
+<title>CHS Proposal Studio</title>
+<link rel="artifact-thumbnail" href="thumb.jpg">
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Sora:wght@500;600;700&display=swap">
+<style>
+/* Layout: an indigo "rooftop" band (solar-cell grid) carries the title and the upload; a sticky step bar follows;
+   below, inputs on the left and a sticky live-pack rail on the right. Palette = SolarSquare blue + sky cyan. */
+:root {
+  --bg: #f3f5fb; --surface: #ffffff; --surface-2: #eef1f9; --ink: #161a3d; --muted: #5a6084; --line: #dfe3ef;
+  --accent: #131ca2; --accent-ink: #ffffff; --accent-soft: #e7e8fb; --sky: #0a8fc7; --sky-soft: #e1f5fe;
+  --band: #0d1479; --band-2: #131ca2; --band-ink: #ffffff; --band-muted: #b9c1f3; --cell: rgba(118, 211, 253, .16);
+  --ok: #1b7d50; --ok-soft: #dff3e9; --warn: #96620f; --bad: #b53e2a; --bad-soft: #fbe7e3;
+  --chart-a: #131ca2; --chart-b: #1abdfc; --chart-c: #7c83d9; --chart-d: #e8930c; --grid: #e6e9f2;
+  --docx: #2b579a; --pptx: #c43e1c; --xlsx: #1d6f42; --txt: #5a6084; --badge-ink: #ffffff;
+  --f-head: "Sora", "Segoe UI", system-ui, sans-serif; --f-body: "Inter", "Segoe UI", system-ui, -apple-system, sans-serif;
+  --r: 14px; --shadow: 0 1px 2px rgba(18, 24, 80, .06), 0 8px 24px -12px rgba(18, 24, 80, .18);
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #0b0d1f; --surface: #14173a; --surface-2: #1b1f47; --ink: #e9ebfa; --muted: #a4a9cc; --line: #2a2f5c;
+  --accent: #8d95ff; --accent-ink: #0b0d1f; --accent-soft: #232864; --sky: #55cdf7; --sky-soft: #12324a;
+  --band: #080b3d; --band-2: #10176a; --band-ink: #ffffff; --band-muted: #aab2ea; --cell: rgba(118, 211, 253, .13);
+  --ok: #62d19d; --ok-soft: #123627; --warn: #e5b45c; --bad: #f28b77; --bad-soft: #3b1a17;
+  --chart-a: #8d95ff; --chart-b: #55cdf7; --chart-c: #c3c7ff; --chart-d: #f5b545; --grid: #252a54;
+  --docx: #7ea6e8; --pptx: #f08a6c; --xlsx: #5fc28c; --txt: #a4a9cc; --badge-ink: #0b0d1f; --shadow: 0 1px 2px rgba(0,0,0,.4), 0 10px 30px -14px rgba(0,0,0,.6); color-scheme: dark } }
+:root[data-theme="dark"] {
+  --bg: #0b0d1f; --surface: #14173a; --surface-2: #1b1f47; --ink: #e9ebfa; --muted: #a4a9cc; --line: #2a2f5c;
+  --accent: #8d95ff; --accent-ink: #0b0d1f; --accent-soft: #232864; --sky: #55cdf7; --sky-soft: #12324a;
+  --band: #080b3d; --band-2: #10176a; --band-ink: #ffffff; --band-muted: #aab2ea; --cell: rgba(118, 211, 253, .13);
+  --ok: #62d19d; --ok-soft: #123627; --warn: #e5b45c; --bad: #f28b77; --bad-soft: #3b1a17;
+  --chart-a: #8d95ff; --chart-b: #55cdf7; --chart-c: #c3c7ff; --chart-d: #f5b545; --grid: #252a54;
+  --docx: #7ea6e8; --pptx: #f08a6c; --xlsx: #5fc28c; --txt: #a4a9cc; --badge-ink: #0b0d1f; --shadow: 0 1px 2px rgba(0,0,0,.4), 0 10px 30px -14px rgba(0,0,0,.6); color-scheme: dark }
+* { box-sizing: border-box }
+[hidden] { display: none !important }
+body { background: var(--bg); color: var(--ink); font-family: var(--f-body); font-size: 14px; line-height: 1.5; margin: 0; padding-block: 0 56px }
+h1, h2, h3 { font-family: var(--f-head); text-wrap: balance; margin: 0 }
+.gut { padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)) }
+.wrap { max-width: 1340px; margin: 0 auto }
+svg.i { width: 18px; height: 18px; flex: none; stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round }
+
+/* ── rooftop band ── */
+.band { position: relative; overflow: hidden; background: var(--band); color: var(--band-ink); isolation: isolate }
+.band::before { content: ""; position: absolute; inset: 0; z-index: -1;
+  background-image: linear-gradient(var(--cell) 1px, transparent 1px), linear-gradient(90deg, var(--cell) 1px, transparent 1px);
+  background-size: 34px 22px; transform: perspective(700px) rotateX(38deg) scale(1.6); transform-origin: 70% 100%;
+  -webkit-mask-image: linear-gradient(100deg, transparent 18%, #000 75%); mask-image: linear-gradient(100deg, transparent 18%, #000 75%) }
+.band::after { content: ""; position: absolute; z-index: -1; width: 460px; height: 460px; right: -120px; top: -220px; border-radius: 50%;
+  background: radial-gradient(circle, rgba(26, 189, 252, .35), transparent 65%) }
+.band .wrap { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, .85fr); gap: 36px; align-items: center; padding-block: 40px 44px }
+@media (max-width: 900px) { .band .wrap { grid-template-columns: minmax(0, 1fr); gap: 24px; padding-block: 28px } }
+.brandrow { display: flex; align-items: center; gap: 14px; flex-wrap: wrap } .brandrow .logo { height: 44px; width: auto }
+.eyebrow { font-size: 11.5px; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; color: #76d3fd }
+.band h1 { font-size: clamp(30px, 4.2vw, 46px); line-height: 1.08; letter-spacing: -.02em; margin: 10px 0 12px }
+.band h1 em { font-style: normal; color: #76d3fd }
+.band p.tag { color: var(--band-muted); font-size: 15.5px; max-width: 54ch; margin: 0 0 22px }
+.flow { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 20px }
+.flow span { display: inline-flex; align-items: center; gap: 8px; border: 1px solid rgba(255,255,255,.18); border-radius: 999px; padding: 6px 12px 6px 6px; font-size: 13px; font-weight: 500 }
+.flow b { width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; background: #1abdfc; color: #07103f; font-size: 12px }
+.outs { display: flex; flex-wrap: wrap; gap: 6px }
+.ft { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; padding: 4px 9px; border-radius: 6px; background: rgba(255,255,255,.08); color: #dfe4ff }
+.ft i { font-style: normal; font-size: 10px; font-weight: 800; letter-spacing: .04em; padding: 1px 5px; border-radius: 4px; color: #fff }
+.ft i.docx { background: #2b579a } .ft i.pptx { background: #c43e1c } .ft i.xlsx { background: #1d6f42 } .ft i.txt { background: #5a6084 } .ft i.zip { background: #0b97d4 }
+.drop { position: relative; border-radius: 18px; padding: 26px 22px; text-align: center; cursor: pointer; color: var(--band-ink);
+  background: rgba(255,255,255,.07); border: 1.5px dashed rgba(118, 211, 253, .55); backdrop-filter: blur(6px); transition: background .2s, border-color .2s }
+.drop:hover, .drop.over { background: rgba(26, 189, 252, .14); border-color: #76d3fd }
+.drop .ic { width: 54px; height: 54px; margin: 0 auto 12px; border-radius: 14px; display: grid; place-items: center; background: #1abdfc; color: #07103f }
+.drop .ic svg { width: 26px; height: 26px; stroke-width: 2 }
+.drop strong { display: block; font-family: var(--f-head); font-size: 18px; margin-bottom: 4px }
+.drop span { color: var(--band-muted); font-size: 13px; overflow-wrap: anywhere }
+.drop .meta { margin-top: 14px; display: flex; justify-content: center; flex-wrap: wrap; gap: 10px; font-size: 12px; color: var(--band-muted) }
+.band .status { color: var(--band-muted); margin-top: 12px; text-align: center }
+.band .status.ok { color: #7ee2b0 } .band .status.bad { color: #ffb4a3 }
+.band .row.center { justify-content: center; margin-top: 10px }
+.btn.ghost { background: rgba(255,255,255,.1); color: #fff; border-color: rgba(255,255,255,.25) }
+
+/* ── step bar ── */
+.steps { position: sticky; top: env(safe-area-inset-top, 0px); z-index: 20; background: color-mix(in srgb, var(--bg) 88%, transparent); backdrop-filter: blur(10px); border-bottom: 1px solid var(--line) }
+body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-area-inset-top, 0px); z-index: 30; background: var(--bg) }
+.steps .wrap { display: flex; align-items: center; gap: 14px; padding-block: 10px }
+.steps nav { display: flex; gap: 4px; overflow-x: auto; scrollbar-width: none; flex: 1; min-width: 0 }
+.steps nav::-webkit-scrollbar { display: none }
+.steps a { display: inline-flex; align-items: center; gap: 7px; white-space: nowrap; text-decoration: none; color: var(--muted); font-weight: 600; font-size: 13px; padding: 6px 10px 6px 6px; border-radius: 999px }
+.steps a:hover { background: var(--surface-2); color: var(--ink) }
+.steps a .d { width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; font-size: 11px; font-weight: 700; background: var(--surface-2); color: var(--muted); border: 1px solid var(--line) }
+.steps a.done .d { background: var(--ok); color: #fff; border-color: var(--ok) }
+.steps a.need .d { background: var(--bad-soft); color: var(--bad); border-color: var(--bad) }
+.prog { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--muted); white-space: nowrap }
+.prog .bar { width: 90px; height: 6px; border-radius: 99px; background: var(--surface-2); overflow: hidden }
+.prog .bar i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, var(--accent), var(--sky)); transition: width .3s }
+@media (max-width: 700px) { .prog { display: none } }
+
+/* ── content ── */
+.banner { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; background: var(--sky-soft); color: var(--ink); border-radius: 12px; padding: 10px 14px; margin: 20px 0 0 }
+.banner b { font-weight: 600 }
+.grid { display: grid; grid-template-columns: minmax(0, 1fr) 410px; gap: 22px; align-items: start; margin-top: 20px }
+@media (max-width: 1060px) { .grid { grid-template-columns: minmax(0, 1fr) } .rail { position: static !important } }
+section.card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); padding: 20px; margin-bottom: 16px; min-width: 0; box-shadow: var(--shadow); scroll-margin-top: 76px }
+.ch { display: flex; gap: 14px; align-items: flex-start; margin-bottom: 14px }
+.ch .ico { width: 40px; height: 40px; border-radius: 12px; display: grid; place-items: center; flex: none; background: var(--accent-soft); color: var(--accent) }
+.ch .ico svg { width: 20px; height: 20px }
+.ch .tt { flex: 1; min-width: 0 }
+.ch .k { font-size: 11px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; color: var(--sky) }
+.ch h2 { font-size: 18px; letter-spacing: -.01em }
+.ch p { color: var(--muted); margin: 4px 0 0; max-width: 78ch }
+.state { font-size: 11.5px; font-weight: 700; border-radius: 999px; padding: 3px 10px; white-space: nowrap; background: var(--surface-2); color: var(--muted) }
+.state.done { background: var(--ok-soft); color: var(--ok) } .state.need { background: var(--bad-soft); color: var(--bad) }
+.fields { display: grid; grid-template-columns: repeat(auto-fill, minmax(196px, 1fr)); gap: 12px 14px }
+.f { display: flex; flex-direction: column; gap: 5px; min-width: 0 }
+.f.wide { grid-column: 1 / -1 }
+.f label { font-size: 12px; font-weight: 600; color: var(--muted); display: flex; gap: 6px; align-items: center; flex-wrap: wrap }
+.f .src { font-size: 10px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; border-radius: 4px; padding: 0 5px; background: var(--surface-2); color: var(--muted) }
+.f .src.pdf { color: var(--ok); background: var(--ok-soft) } .f .src.filename { color: var(--warn) } .f .src.claude { color: var(--sky); background: var(--sky-soft) }
+.inp { display: flex; align-items: stretch; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); overflow: hidden; transition: border-color .15s, box-shadow .15s }
+.inp:hover { border-color: color-mix(in srgb, var(--accent) 35%, var(--line)) }
+.inp:focus-within { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft) }
+.inp input, .inp select, textarea { flex: 1; min-width: 0; border: 0; background: transparent; color: var(--ink); font: inherit; padding: 9px 11px; outline: none; font-variant-numeric: tabular-nums }
+.inp .u { padding: 9px 11px; color: var(--muted); background: var(--surface-2); font-size: 12px; display: flex; align-items: center; white-space: nowrap; border-left: 1px solid var(--line) }
+.f.missing .inp { border-color: var(--bad); box-shadow: 0 0 0 3px var(--bad-soft) }
+.f .hint { font-size: 11.5px; color: var(--muted) }
+textarea { border: 1px solid var(--line); border-radius: 10px; min-height: 110px; resize: vertical; width: 100% }
+textarea:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft) }
+.seg { display: inline-flex; background: var(--surface-2); border-radius: 12px; padding: 4px; gap: 4px; flex-wrap: wrap }
+.seg button { border: 0; background: transparent; color: var(--muted); font: inherit; font-weight: 600; padding: 9px 14px; border-radius: 9px; cursor: pointer; display: inline-flex; flex-direction: column; align-items: flex-start; gap: 1px; text-align: left }
+.seg button small { font-weight: 500; font-size: 11.5px }
+.seg button[aria-pressed="true"] { background: var(--surface); color: var(--accent); box-shadow: var(--shadow) }
+button.btn { font: inherit; font-weight: 600; border-radius: 10px; padding: 9px 14px; cursor: pointer; border: 1px solid var(--line); background: var(--surface); color: var(--ink); display: inline-flex; gap: 8px; align-items: center; justify-content: center }
+button.btn:hover { border-color: var(--accent) }
+button.btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink) }
+button.btn.big { width: 100%; padding: 14px; font-size: 15px; border-radius: 12px }
+button.btn:disabled { opacity: .5; cursor: not-allowed }
+button:focus-visible, .drop:focus-visible, a:focus-visible { outline: 2px solid var(--sky); outline-offset: 2px }
+.row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center }
+.thumbs { display: grid; grid-template-columns: repeat(auto-fill, minmax(124px, 1fr)); gap: 10px }
+.thumb { position: relative; border: 1px solid var(--line); border-radius: 10px; padding: 6px; background: var(--surface-2); display: flex; flex-direction: column; gap: 6px; font-size: 12px; cursor: pointer; transition: border-color .15s }
+.thumb canvas { width: 100%; height: auto; border-radius: 6px; background: #fff; display: block }
+.thumb.on { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-soft) }
+.thumb input { accent-color: var(--accent) }
+.empty { border: 1px dashed var(--line); border-radius: 12px; padding: 18px; color: var(--muted); text-align: center; font-size: 13px }
+.ms { display: grid; grid-template-columns: 92px minmax(0, 1fr); gap: 8px; margin-top: 8px }
+.chips { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 12px }
+.slide { position: relative; display: flex; flex-direction: column; border: 1.5px solid var(--line); border-radius: 12px; overflow: hidden; cursor: pointer; background: var(--surface); transition: border-color .15s, box-shadow .15s, opacity .15s }
+.slide img { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: cover; background: #fff; opacity: .55; transition: opacity .15s }
+.slide span { display: flex; align-items: center; gap: 8px; padding: 8px 10px; font-size: 12.5px; font-weight: 600; color: var(--muted) }
+.slide input { accent-color: var(--accent); width: 16px; height: 16px }
+.slide:has(input:checked) { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft) }
+.slide:has(input:checked) img { opacity: 1 } .slide:has(input:checked) span { color: var(--ink) }
+.slide:focus-within { outline: 2px solid var(--sky); outline-offset: 2px }
+.chip { display: inline-flex; gap: 8px; align-items: center; border: 1px solid var(--line); border-radius: 999px; padding: 7px 13px; font-size: 13px; cursor: pointer; background: var(--surface) }
+.chip:has(input:checked) { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); font-weight: 600 }
+.chip input { accent-color: var(--accent) }
+details.adv { margin-top: 14px; border-top: 1px solid var(--line); padding-top: 12px }
+details.adv summary { cursor: pointer; color: var(--muted); font-weight: 600; font-size: 13px }
+details.adv .fields { margin-top: 12px }
+.status { font-size: 12.5px; color: var(--muted); min-height: 18px }
+.status.bad { color: var(--bad) } .status.ok { color: var(--ok) }
+pre.mom { white-space: pre-wrap; background: var(--surface-2); border-radius: 12px; padding: 14px; max-height: 400px; overflow: auto; font: 12.5px/1.55 ui-monospace, "SF Mono", Menlo, Consolas, monospace; margin: 12px 0 0; border: 1px solid var(--line) }
+.sum { font-size: 12px; font-variant-numeric: tabular-nums; margin-top: 8px; color: var(--muted) } .sum.bad { color: var(--bad); font-weight: 600 }
+footer.note { color: var(--muted); font-size: 12px; margin-top: 8px; max-width: 90ch; display: flex; gap: 8px; align-items: flex-start }
+
+/* ── rail ── */
+.rail { position: sticky; top: calc(env(safe-area-inset-top, 0px) + 68px); display: flex; flex-direction: column; gap: 14px; min-width: 0 }
+.pack { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); overflow: hidden; box-shadow: var(--shadow) }
+.pack .hd { position: relative; background: var(--band-2); color: #fff; padding: 16px 18px; isolation: isolate; overflow: hidden }
+.pack .hd::before { content: ""; position: absolute; inset: 0; z-index: -1; background-image: linear-gradient(var(--cell) 1px, transparent 1px), linear-gradient(90deg, var(--cell) 1px, transparent 1px); background-size: 26px 18px; -webkit-mask-image: linear-gradient(90deg, transparent, #000); mask-image: linear-gradient(90deg, transparent, #000) }
+.pack .hd .n { font-family: var(--f-head); font-size: 17px; font-weight: 600; overflow-wrap: anywhere }
+.pack .hd .s { color: #c5ccf6; font-size: 12.5px; margin-top: 2px }
+.pack .hd .tag { position: absolute; right: 14px; top: 14px; background: #1abdfc; color: #07103f; font-size: 11px; font-weight: 700; padding: 3px 9px; border-radius: 999px }
+.hero { padding: 16px 18px 6px }
+.hero .l { font-size: 11px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--muted) }
+.hero .v { font-family: var(--f-head); font-size: 34px; font-weight: 700; letter-spacing: -.02em; font-variant-numeric: tabular-nums; color: var(--accent); line-height: 1.15 }
+.hero .n { font-size: 12.5px; color: var(--muted) }
+.kpis { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; padding: 10px 18px 4px }
+.kpi { background: var(--surface-2); border-radius: 10px; padding: 9px 10px; min-width: 0 }
+.kpi .l { font-size: 10px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--muted) }
+.kpi .v { font-family: var(--f-head); font-size: 16px; font-weight: 600; font-variant-numeric: tabular-nums; overflow-wrap: anywhere }
+.kpi .n { font-size: 11px; color: var(--muted) }
+.tabs { display: flex; gap: 4px; padding: 12px 18px 0; flex-wrap: wrap }
+.tabs button { font: inherit; font-size: 12px; font-weight: 600; border: 1px solid var(--line); background: var(--surface); color: var(--muted); border-radius: 999px; padding: 5px 11px; cursor: pointer }
+.tabs button[aria-selected="true"] { background: var(--ink); border-color: var(--ink); color: var(--surface) }
+.chartbox { position: relative; height: 210px; margin: 8px 12px 6px }
+.chartnote { font-size: 11.5px; color: var(--muted); padding: 0 18px 16px }
+.gen { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); padding: 18px; box-shadow: var(--shadow) }
+.gen h3 { font-size: 15px; margin-bottom: 4px } .gen > p { color: var(--muted); margin: 0 0 12px; font-size: 12.5px }
+.miss { color: var(--bad); background: var(--bad-soft); border-radius: 10px; padding: 9px 12px; font-size: 12.5px; margin: 0 0 12px }
+.docs { display: grid; gap: 6px; margin-top: 12px }
+.doc { display: grid; grid-template-columns: 38px minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 8px 8px 8px 10px; border-radius: 10px; border: 1px solid var(--line) }
+.doc:hover { border-color: color-mix(in srgb, var(--accent) 40%, var(--line)) }
+.doc .b { width: 38px; height: 44px; border-radius: 6px 12px 6px 6px; display: grid; place-items: end center; padding-bottom: 5px; font-size: 9.5px; font-weight: 800; letter-spacing: .04em; color: var(--badge-ink) }
+.doc .b.docx { background: var(--docx) } .doc .b.pptx { background: var(--pptx) } .doc .b.xlsx { background: var(--xlsx) } .doc .b.txt { background: var(--txt) }
+.doc .nm { font-weight: 600; font-size: 13px } .doc .ds { font-size: 11.5px; color: var(--muted); overflow-wrap: anywhere }
+.doc button { padding: 7px; border-radius: 9px } .doc button svg { width: 16px; height: 16px }
+.ready { margin-top: 12px; border: 1px solid var(--ok); background: var(--ok-soft); border-radius: 12px; padding: 12px; display: grid; gap: 10px }
+.ready.stale { border-color: var(--warn); background: var(--surface-2) } .ready.stale .tick { background: var(--warn) }
+.ready .rh { display: flex; gap: 10px; align-items: center } .ready .tick { width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; background: var(--ok); color: #fff; font-weight: 800; flex: none }
+.ready .rt { font-weight: 700; color: var(--ink) } .ready .rs { font-size: 12px; color: var(--muted) }
+.doc.built { border-color: color-mix(in srgb, var(--ok) 55%, var(--line)) }
+.usps { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin-bottom: 14px } @media (max-width: 640px) { .usps { grid-template-columns: repeat(2, minmax(0, 1fr)) } }
+.usp { background: var(--surface-2); border-radius: 12px; padding: 12px; display: flex; flex-direction: column; gap: 2px; min-width: 0 }
+.usp b { font-family: var(--f-head); font-size: 22px; color: var(--accent); letter-spacing: -.01em } .usp span { font-size: 12px; color: var(--muted) }
+.media { display: grid; grid-template-columns: minmax(0, 1.9fr) minmax(0, 1fr); gap: 12px } @media (max-width: 700px) { .media { grid-template-columns: minmax(0, 1fr) } }
+.mcard, .sopcard { border: 1px solid var(--line); border-radius: 12px; overflow: hidden; background: var(--surface); display: flex; flex-direction: column; min-width: 0 }
+.mcard video { display: block; width: 100%; background: #000; aspect-ratio: 16 / 9; object-fit: contain }
+.mcard.portrait video { aspect-ratio: auto; height: 100%; max-height: 340px; flex: 1 }
+.mb, .sh { display: flex; justify-content: space-between; gap: 10px; align-items: flex-start; padding: 10px 12px }
+.mt { font-weight: 700; font-size: 13.5px } .md { font-size: 12px; color: var(--muted) }
+.inc { display: inline-flex; gap: 6px; align-items: center; font-size: 12.5px; font-weight: 600; white-space: nowrap; color: var(--accent); cursor: pointer } .inc input { accent-color: var(--accent); width: 16px; height: 16px }
+.sopcard { margin-top: 12px } .sops { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; padding: 0 12px 12px } @media (max-width: 560px) { .sops { grid-template-columns: minmax(0, 1fr) } }
+.sops figure { margin: 0 } .sops img { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; border-radius: 8px; display: block } .sops figcaption { font-size: 12px; color: var(--muted); margin-top: 4px }
+.linkcard { display: flex; flex-direction: column; gap: 2px; margin-top: 12px; padding: 12px 14px; border-radius: 12px; border: 1px dashed var(--line); text-decoration: none; color: var(--ink) }
+.linkcard:hover { border-color: var(--accent) } .linkcard b { color: var(--accent) } .linkcard span { font-size: 12px; color: var(--muted) }
+.sendsteps { list-style: none; counter-reset: s; padding: 0; margin: 16px 0 0; display: grid; gap: 10px }
+.sendsteps li { counter-increment: s; display: grid; grid-template-columns: 30px minmax(0, 1fr); gap: 4px 10px; align-items: center }
+.sendsteps li::before { content: counter(s); grid-row: span 2; width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; background: var(--accent); color: var(--accent-ink); font-weight: 700; font-size: 13px }
+.sendsteps li > span { font-size: 12.5px; color: var(--muted) } a.btn { text-decoration: none; font: inherit; font-weight: 600; border-radius: 10px; padding: 9px 14px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); display: inline-flex; gap: 8px; align-items: center }
+a.btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink) } a.btn[aria-disabled="true"] { opacity: .5; pointer-events: none }
+.credit { display: flex; align-items: center; justify-content: center; gap: 10px; margin: 28px 0 8px; padding: 16px; border-top: 1px solid var(--line); color: var(--muted); font-size: 13px; text-align: center; flex-wrap: wrap }
+.credit b { color: var(--accent) } .credit .dot { width: 10px; height: 10px; border-radius: 50%; background: linear-gradient(135deg, var(--accent), #1abdfc) }
+.host { font-size: 12px; color: var(--muted); display: flex; gap: 8px; align-items: flex-start; padding: 0 4px }
+/* ── compare vendors ── */
+.scores { display: grid; grid-template-columns: repeat(auto-fill, minmax(176px, 1fr)); gap: 10px; margin-bottom: 14px }
+.score { border: 1px solid var(--line); border-radius: 12px; padding: 12px; background: var(--surface); min-width: 0 }
+.score.lead { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft) }
+.score.ghost { border-style: dashed; display: grid; place-items: center; text-align: center; color: var(--muted); font-size: 12.5px }
+.score .nm { font-weight: 700; font-size: 13px; overflow-wrap: anywhere }
+.score .tot { font-family: var(--f-head); font-size: 28px; font-weight: 700; color: var(--accent); font-variant-numeric: tabular-nums; line-height: 1.2 }
+.score .tot small { font-size: 13px; color: var(--muted); font-weight: 500 } .score .vd { font-size: 12px; font-weight: 600 }
+.score .bar { height: 6px; border-radius: 99px; background: var(--surface-2); overflow: hidden; margin: 8px 0 6px } .score .bar i { display: block; height: 100%; background: linear-gradient(90deg, var(--accent), var(--sky)) }
+.score .fl { font-size: 11.5px; color: var(--muted) } .score .fl.bad { color: var(--bad) }
+.vwrap { overflow: auto; border: 1px solid var(--line); border-radius: 12px; max-height: 640px }
+table.vt { border-collapse: separate; border-spacing: 0; width: 100%; min-width: 600px; font-size: 12.5px }
+.vt th, .vt td { padding: 6px 8px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: middle; background: var(--surface) }
+.vt thead th { position: sticky; top: 0; z-index: 2; background: var(--surface-2); font-size: 12px }
+.vt th:first-child, .vt td:first-child { position: sticky; left: 0; z-index: 1; width: 180px; min-width: 140px; color: var(--muted); font-weight: 600 }
+.vt thead th:first-child { z-index: 3 }
+.vt tr.cat td { background: var(--accent-soft); color: var(--accent); font-weight: 700; font-size: 11.5px }
+.vt tr.cat td.sc { font-variant-numeric: tabular-nums }
+.vt td.ss { color: var(--ink); font-weight: 500; min-width: 130px }
+.vt input, .vt select { width: 100%; min-width: 124px; border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px; font: inherit; background: var(--surface); color: var(--ink) }
+.vt input:focus, .vt select:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-soft) }
+.vt .vh { display: flex; gap: 4px; align-items: center } .vt .vh input { font-weight: 700 }
+.vt .x { border: 0; background: transparent; color: var(--muted); cursor: pointer; font-size: 18px; line-height: 1; padding: 4px 7px; border-radius: 6px } .vt .x:hover { color: var(--bad); background: var(--bad-soft) }
+.vt .un { font-size: 10.5px; color: var(--muted); font-weight: 500 }
+.subhd { margin: 18px 0 10px; display: flex; flex-direction: column; gap: 2px } .subhd b { font-family: var(--f-head); font-size: 14px } .subhd span { font-size: 12.5px; color: var(--muted) }
+/* ── pitch gallery / downloads / proof ── */
+.chips.small { grid-template-columns: repeat(auto-fill, minmax(138px, 1fr)); max-height: 520px; overflow-y: auto; padding: 4px }
+.chips.small .slide span { font-size: 11.5px; padding: 6px 8px; align-items: flex-start }
+.gal-hd { display: flex; justify-content: space-between; align-items: flex-end; gap: 10px; flex-wrap: wrap; margin: 20px 0 10px }
+.gal-hd h3 { font-size: 14px } .gal-hd p { margin: 2px 0 0; font-size: 12.5px; color: var(--muted) }
+.dlgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 10px }
+.dl { display: grid; grid-template-columns: 40px minmax(0, 1fr) auto; gap: 10px; align-items: center; border: 1px solid var(--line); border-radius: 12px; padding: 10px }
+.dl .b { width: 40px; height: 46px; border-radius: 6px 12px 6px 6px; display: grid; place-items: end center; padding-bottom: 5px; font-size: 9.5px; font-weight: 800; color: var(--badge-ink) }
+.dl .b.pdf { background: var(--pptx) } .dl .b.png { background: var(--sky) } .dl .b.mp4 { background: var(--accent) }
+.dl .nm { font-weight: 600; font-size: 13px } .dl .ds { font-size: 11.5px; color: var(--muted) } .dl .inc { font-size: 11.5px; margin-top: 4px; font-weight: 600 }
+.dl button { padding: 8px; border-radius: 9px } .dl button svg { width: 16px; height: 16px }
+.proof2 { display: grid; grid-template-columns: minmax(0, .8fr) minmax(0, 1.2fr); gap: 12px; margin-top: 12px } @media (max-width: 700px) { .proof2 { grid-template-columns: minmax(0, 1fr) } }
+.proof2 .sopcard { margin-top: 0 } .mapimg { display: block; width: 100%; max-height: 290px; object-fit: contain; background: #fff }
+.hrs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; padding: 0 12px 12px } .hrs figure { margin: 0 }
+.hrs img { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; border-radius: 8px; display: block } .hrs figcaption { font-size: 12px; color: var(--muted); margin-top: 4px }
+.sharebar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; background: var(--accent-soft); border: 1px solid color-mix(in srgb, var(--accent) 30%, var(--line)); border-radius: 12px; padding: 10px 14px; margin: 14px 0 0 }
+.sharebar b { color: var(--accent) }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important } }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-up" viewBox="0 0 24 24"><path d="M12 16V4m0 0-5 5m5-5 5 5M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3"/></symbol>
+  <symbol id="i-file" viewBox="0 0 24 24"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h4"/></symbol>
+  <symbol id="i-home" viewBox="0 0 24 24"><path d="M3 11 12 4l9 7M5 10v10h14V10"/><path d="M9 20v-5h6v5"/></symbol>
+  <symbol id="i-rupee" viewBox="0 0 24 24"><path d="M7 4h11M7 9h11M7 4c6 0 7 5 0 10l8 6"/></symbol>
+  <symbol id="i-bank" viewBox="0 0 24 24"><path d="M3 9 12 4l9 5M5 10v8m4-8v8m6-8v8m4-8v8M3 20h18"/></symbol>
+  <symbol id="i-po" viewBox="0 0 24 24"><path d="M9 4h6l1 2h3v15H5V6h3z"/><path d="m9 13 2 2 4-4"/></symbol>
+  <symbol id="i-chat" viewBox="0 0 24 24"><path d="M4 5h16v11H9l-5 4z"/><path d="M8 9h8M8 12h5"/></symbol>
+  <symbol id="i-deck" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M12 16v4M8 20h8M7 12l3-3 2 2 4-4"/></symbol>
+  <symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></symbol>
+  <symbol id="i-dl" viewBox="0 0 24 24"><path d="M12 4v11m0 0-4-4m4 4 4-4M5 20h14"/></symbol>
+  <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.9 4.9l1.4 1.4m11.4 11.4 1.4 1.4M2 12h2m16 0h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></symbol>
+  <symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></symbol>
+  <symbol id="i-scale" viewBox="0 0 24 24"><path d="M12 3v18M8 21h8M5 7h14M5 7l-3 7a3 3 0 0 0 6 0zm14 0-3 7a3 3 0 0 0 6 0z"/></symbol>
+  <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3 6a1 1 0 0 1 1-1h5l2 2h9a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z"/><path d="M12 10v6m0 0-3-3m3 3 3-3"/></symbol>
+  <symbol id="i-share" viewBox="0 0 24 24"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.6 13.5 6.8 4M15.4 6.5l-6.8 4"/></symbol>
+  <symbol id="i-spark" viewBox="0 0 24 24"><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/></symbol>
+</svg>
+
+<div class="band gut">
+  <div class="wrap">
+    <div>
+      <div class="brandrow"><img class="logo" alt="SolarSquare" src="data:image/png;base64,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"><span class="eyebrow">CHS Proposal Studio · Rooftop solar for housing societies</span></div>
+      <h1>One design file in.<br><em>The whole proposal pack</em> out.</h1>
+      <p class="tag">Drop a society's SolarSquare design PDF, add the rates and tariff, and download every document the committee needs, with the numbers already reconciled across all of them.</p>
+      <div class="flow"><span><b>1</b>Upload design</span><span><b>2</b>Add ₹/Wp &amp; tariff</span><span><b>3</b>Download the pack</span></div>
+      <div class="outs">
+        <span class="ft"><i class="docx">DOCX</i>Proposal</span><span class="ft"><i class="pptx">PPTX</i>Pitch deck</span><span class="ft"><i class="pptx">PPTX</i>Vendor comparison</span><span class="ft"><i class="pptx">PPTX</i>Loan plan</span><span class="ft"><i class="pptx">PPTX</i>OPEX plan</span>
+        <span class="ft"><i class="xlsx">XLSX</i>ROI</span><span class="ft"><i class="xlsx">XLSX</i>CAPEX vs ZIP</span><span class="ft"><i class="xlsx">XLSX</i>Loan</span>
+        <span class="ft"><i class="docx">DOCX</i>Purchase order</span><span class="ft"><i class="txt">TXT</i>MoM</span><span class="ft"><i class="pptx">MP4</i>Videos</span><span class="ft"><i class="docx">PDF</i>SOPs &amp; brochures</span><span class="ft"><i class="zip">ZIP</i>All in one</span><span class="ft"><i class="zip">@</i>Email to society</span>
+      </div>
+    </div>
+    <div>
+      <div class="drop" id="drop" tabindex="0" role="button" aria-label="Upload design PDF">
+        <div class="ic"><svg class="i"><use href="#i-up"/></svg></div>
+        <strong>Drop the design PDF here</strong>
+        <span id="dropMsg">or click to choose a file (R0_*.pdf, *_kWp.pdf)</span>
+        <div class="meta"><span>Reads capacity, generation, shading &amp; location</span><span>·</span><span>Stays on your device</span></div>
+        <input type="file" id="file" accept="application/pdf,.pdf" hidden>
+      </div>
+      <div class="status" id="pdfStatus"></div>
+      <div class="row center"><button class="btn ghost" id="btnAiRead" type="button" hidden><svg class="i"><use href="#i-spark"/></svg>Read missing fields with Claude</button></div>
+    </div>
+  </div>
+</div>
+
+<div class="steps gut">
+  <div class="wrap">
+    <nav id="stepNav" aria-label="Steps"></nav>
+    <div class="prog"><span id="progTxt">0 of 8</span><span class="bar"><i id="progBar"></i></span></div>
+  </div>
+</div>
+
+<div class="gut">
+<div class="wrap">
+  <div class="banner" id="exampleBanner">
+    <span><b>Example loaded:</b> Sunrise Heights CHS, sample data with two sample competitors. Upload a design PDF above to start a real project.</span>
+    <span class="row"><button class="btn" id="btnBlank" type="button">Start blank</button><button class="btn" id="btnExample" type="button">Reload example</button></span>
+  </div>
+  <div class="sharebar" id="shareBar">
+    <span id="shareTxt"></span>
+    <span class="row"><a class="btn primary" id="shareOpen" href="#" target="_blank" rel="noopener" hidden><svg class="i"><use href="#i-share"/></svg>Open the public link</a><button class="btn" id="shareCopy" type="button">Copy link</button></span>
+  </div>
+
+  <div class="grid">
+    <main>
+      <section class="card" id="design" data-step="Design">
+        <div class="ch"><div class="ico"><svg class="i"><use href="#i-file"/></svg></div><div class="tt"><div class="k">Step 1</div><h2>Design pages for the deck</h2>
+          <p>Tick the layout, shading or SLD pages you want shown to the committee. They go into the deck at full resolution.</p></div><span class="state" data-state="design"></span></div>
+        <div class="thumbs" id="thumbs"></div>
+        <div class="empty" id="thumbsEmpty">Upload the design PDF above and its pages appear here.</div>
+      </section>
+
+      <section class="card" id="project" data-step="Project">
+        <div class="ch"><div class="ico"><svg class="i"><use href="#i-home"/></svg></div><div class="tt"><div class="k">Step 2</div><h2>Project details</h2>
+          <p>Green badges came from the PDF, amber from the filename, blue from Claude. Check them before you send anything.</p></div><span class="state" data-state="project"></span></div>
+        <div class="fields" data-group="project"></div>
+      </section>
+
+      <section class="card" id="rates" data-step="Rates">
+        <div class="ch"><div class="ico"><svg class="i"><use href="#i-rupee"/></svg></div><div class="tt"><div class="k">Step 3</div><h2>Rates and tariff</h2>
+          <p>Pre-GST ₹/Wp for both inverter options. The tariff has no default: use the society's MSEDCL slab.</p></div><span class="state" data-state="rates"></span></div>
+        <div class="fields" data-group="price"></div>
+        <div class="f" style="margin-top:16px">
+          <label>Option used for the PO, CAPEX vs ZIP and loan sheets</label>
+          <div class="seg" id="variantSeg"><button type="button" data-v="se">SolarEdge<small>with optimisers</small></button><button type="button" data-v="str">String inverter<small>lower upfront cost</small></button></div>
+        </div>
+      </section>
+
+      <section class="card" id="finance" data-step="Finance">
+        <div class="ch"><div class="ico"><svg class="i"><use href="#i-bank"/></svg></div><div class="tt"><div class="k">Step 4</div><h2>Financing</h2>
+          <p>ZIP uses the flat rate from the SolarSquare interest table. The bank loan is a reducing-balance EMI; leave its rate blank for the table default.</p></div><span class="state" data-state="finance"></span></div>
+        <div class="fields" data-group="finance"></div>
+        <div class="subhd"><b>Zero-investment OPEX plan</b><span>The society pays a fixed ₹/unit for solar units only; the plant transfers to the society after the term. Feeds the OPEX deck and the "All options" chart.</span></div>
+        <div class="fields" data-group="opex"></div>
+        <details class="adv"><summary>Model assumptions (change only if you mean to)</summary><div class="fields" data-group="model"></div></details>
+      </section>
+
+      <section class="card" id="po" data-step="PO">
+        <div class="ch"><div class="ico"><svg class="i"><use href="#i-po"/></svg></div><div class="tt"><div class="k">Step 5</div><h2>Purchase order</h2>
+          <p>Fills the PO draft for the customer's letterhead. Blank fields fall back to the society name and the chosen option.</p></div><span class="state" data-state="po"></span></div>
+        <div class="fields" data-group="po"></div>
+        <details class="adv" open><summary>Payment milestones, 15 / 15 / 30 / 30 / 5 / 5 (must total 100%)</summary>
+          <div id="msEditor"></div><div class="sum" id="msSum"></div>
+        </details>
+        <details class="adv"><summary>Bill of material and technical terms</summary><div class="fields" data-group="po2"></div></details>
+      </section>
+
+      <section class="card" id="minutes" data-step="MoM">
+        <div class="ch"><div class="ico"><svg class="i"><use href="#i-chat"/></svg></div><div class="tt"><div class="k">Step 6</div><h2>Meeting minutes</h2>
+          <p>The standard 8-point WhatsApp MoM, built from the design. Add what was discussed and Claude weaves it into the right points.</p></div><span class="state" data-state="minutes"></span></div>
+        <div class="fields" data-group="mom"></div>
+        <div class="f wide" style="margin-top:12px"><label for="notes">Meeting notes (optional)</label>
+          <textarea id="notes" placeholder="e.g. Committee asked about net metering timelines; secretary wants a site visit next week; compare the String option too"></textarea></div>
+        <div class="row" style="margin-top:12px">
+          <button class="btn primary" id="btnPolish" type="button" hidden><svg class="i"><use href="#i-spark"/></svg>Write MoM with my notes</button>
+          <button class="btn" id="btnStop" type="button" hidden>Stop</button>
+          <button class="btn" id="btnCopyMom" type="button">Copy for WhatsApp</button>
+          <button class="btn" id="btnResetMom" type="button" hidden>Use standard MoM</button>
+          <span class="status" id="momStatus"></span>
+        </div>
+        <pre class="mom" id="momOut"></pre>
+      </section>
+
+      <section class="card" id="compare" data-step="Compare">
+        <div class="ch"><div class="ico"><svg class="i"><use href="#i-scale"/></svg></div><div class="tt"><div class="k">Step 7</div><h2>Compare vendor quotes</h2>
+          <p>Type in what each competitor's quote says. Every proposal is scored on the same 100-point rubric (tech 25, pricing 20, warranty 20, service 15, vendor 10, execution 5, value-adds 5) and a 13-slide comparison deck is built for the committee. Blank terms score zero, so vague quotes rank lower.</p></div><span class="state" data-state="compare"></span></div>
+        <div class="scores" id="vScores"></div>
+        <div class="row" style="margin-bottom:12px"><button class="btn primary" id="vAdd" type="button">+ Add competitor</button><button class="btn" id="vExample" type="button">Load 2 sample competitors</button><button class="btn" id="vClear" type="button">Remove all competitors</button><span class="status" id="vStatus"></span></div>
+        <div class="vwrap"><table class="vt" id="vTable"></table></div>
+        <footer class="note"><svg class="i"><use href="#i-lock"/></svg><span>SolarSquare's column comes from this project and the terms written in the SolarSquare PO and proposal. A "–" there means it isn't written down yet; the deck lists it under "Before you sign".</span></footer>
+      </section>
+
+      <section class="card" id="library" data-step="Why SolarSquare">
+        <div class="ch"><div class="ico"><svg class="i"><use href="#i-spark"/></svg></div><div class="tt"><div class="k">Step 8</div><h2>Why SolarSquare: proof for the committee</h2>
+          <p>Videos and installation SOPs that answer "why you and not the cheaper quote". Ticked items go into the deck, the ZIP and the email.</p></div><span class="state" data-state="library"></span></div>
+        <div class="usps">
+          <div class="usp"><b>170+ km/h</b><span>IIT Bombay wind-tested WindPro Mount, IS 875 design</span></div>
+          <div class="usp"><b>0.09%</b><span>structure failure rate, under 1 in 1,000 (industry ~10%)</span></div>
+          <div class="usp"><b>₹1 lakh</b><span>written leakage-free guarantee on roof anchoring</span></div>
+          <div class="usp"><b>8 ft</b><span>elevated structure keeps the terrace usable</span></div>
+          <div class="usp"><b>4 + 20</b><span>preventive visits and up to 20 cleanings a year, in-house team</span></div>
+          <div class="usp"><b>50,000+</b><span>families trust SolarSquare · UL-certified EPC</span></div>
+        </div>
+        <div class="media">
+          <article class="mcard">
+            <video controls preload="metadata" playsinline poster="assets/media/sve_poster.jpg" src="assets/media/string_vs_solaredge.mp4" aria-label="String vs SolarEdge explainer video"></video>
+            <div class="mb"><div><div class="mt">String vs SolarEdge explainer</div><div class="md">1:05 · shading demo, 98 vs 80 units · goes in after the comparison slide</div></div>
+              <label class="inc"><input type="checkbox" data-lib="sve"> Include</label></div>
+          </article>
+          <article class="mcard portrait">
+            <video controls preload="metadata" playsinline poster="assets/media/mahi_poster.jpg" src="assets/media/solar_school_mahicool.mp4" aria-label="Solar School with MahiCool brand film"></video>
+            <div class="mb"><div><div class="mt">Solar School with MahiCool</div><div class="md">0:20 · brand film · "Sahi solar = pura system"</div></div>
+              <label class="inc"><input type="checkbox" data-lib="mahi"> Include</label></div>
+          </article>
+        </div>
+        <article class="sopcard">
+          <div class="sh"><div><div class="mt">Leak-proof installation SOPs</div><div class="md">Drill (SOP-003) → Clean (SOP-005) → Hilti chemical anchor (SOP-004). Adds a deck slide and the 3 PDFs to the pack.</div></div>
+            <label class="inc"><input type="checkbox" data-lib="sops"> Include</label></div>
+          <div class="sops">
+            <figure><img src="assets/media/sop_drill.jpg" alt="Drilling into the roof slab"><figcaption><b>1 Drill</b> · depth-marked bit, 60 mm into RCC</figcaption></figure>
+            <figure><img src="assets/media/sop_clean.jpg" alt="Air-pump dust blow-out"><figcaption><b>2 Clean</b> · brush + air-pump blow-out</figcaption></figure>
+            <figure><img src="assets/media/sop_anchor.jpg" alt="Anchor rod set in Hilti chemical"><figcaption><b>3 Anchor</b> · Hilti chemical, rod turned in</figcaption></figure>
+          </div>
+        </article>
+        <div class="proof2">
+          <article class="sopcard">
+            <img class="mapimg" src="assets/collateral/SolarSquare_CHS_Installations_MMR.png" alt="Map of SolarSquare housing-society installations across Mumbai, Thane and Navi Mumbai" loading="lazy">
+            <div class="mb"><div><div class="mt">Societies we've solarised near you</div><div class="md">MMR map with 350+ societies, 4.8★ · adds a deck slide and the map to the pack</div></div>
+              <label class="inc"><input type="checkbox" data-lib="map"> Include</label></div>
+          </article>
+          <article class="sopcard">
+            <div class="sh"><div><div class="mt">Built for high-rise towers</div><div class="md">WindPro Mount on G+38 to G+52 rooftops · adds a deck slide and the 17-page structures PDF to the pack</div></div>
+              <label class="inc"><input type="checkbox" data-lib="highrise"> Include</label></div>
+            <div class="hrs">
+              <figure><img src="assets/media/hr_omkar.jpg" alt="Solar structure on the Omkar Altamonte rooftop" loading="lazy"><figcaption><b>Omkar Altamonte</b> · G+52</figcaption></figure>
+              <figure><img src="assets/media/hr_puranic.jpg" alt="Solar structure on the Puranic City rooftop" loading="lazy"><figcaption><b>Puranic City</b> · G+38</figcaption></figure>
+              <figure><img src="assets/media/hr_runwal.jpg" alt="Solar structure on the Runwal Greens rooftop" loading="lazy"><figcaption><b>Runwal Greens</b> · G+40</figcaption></figure>
+            </div>
+          </article>
+        </div>
+        <a class="linkcard" href="https://claude.ai/artifact/8Fu671TcQ7zFemJLcE9nhA" target="_blank" rel="noopener"><b>Rooftop Solar Is Safe: what the Walmart fires really teach us</b><span>Fire-safety explainer for committee objections · opens on claude.ai (share it before sending to a society)</span></a>
+      </section>
+
+      <section class="card" id="slides" data-step="Deck">
+        <div class="ch"><div class="ico"><svg class="i"><use href="#i-deck"/></svg></div><div class="tt"><div class="k">Step 9</div><h2>Deck slides</h2>
+          <p>The society's own slides are always built: snapshot, generation, structures, SolarEdge vs String, CAPEX, ZIP, loan, milestones, timeline, warranty, next steps. Choose the SolarSquare brand slides to place between them.</p></div><span class="state" data-state="slides"></span></div>
+        <div class="chips" id="brandChips"></div>
+        <div class="gal-hd"><div><h3>SolarSquare pitch &amp; company slides</h3><p>From the 51-slide CHS pitch and the company overview. Ticked slides go right after the society snapshot.</p></div>
+          <span class="row"><button class="btn" id="pitchDefault" type="button">Recommended picks</button><button class="btn" id="pitchNone" type="button">Clear</button></span></div>
+        <div class="chips small" id="pitchChips"></div>
+      </section>
+
+      <section class="card" id="downloads" data-step="Library">
+        <div class="ch"><div class="ico"><svg class="i"><use href="#i-folder"/></svg></div><div class="tt"><div class="k">Step 10</div><h2>Brochures, SOPs &amp; videos</h2>
+          <p>Ready-made SolarSquare material anyone with this link can download, no sign-in needed. Tick "Add to ZIP" to send it with the society's pack.</p></div><span class="state" data-state="downloads"></span></div>
+        <div class="dlgrid" id="dlGrid"></div>
+        <div class="status" id="dlStatus" style="margin-top:8px"></div>
+      </section>
+
+      <section class="card" id="signoff" data-step="Sign-off">
+        <div class="ch"><div class="ico"><svg class="i"><use href="#i-user"/></svg></div><div class="tt"><div class="k">Step 11</div><h2>Your sign-off</h2>
+          <p>Printed on the proposal, PO, deck and MoM. Saved in this browser only, so each colleague keeps their own.</p></div><span class="state" data-state="signoff"></span></div>
+        <div class="fields" data-group="sign"></div>
+      </section>
+      <section class="card" id="email" data-step="Email">
+        <div class="ch"><div class="ico"><svg class="i"><use href="#i-chat"/></svg></div><div class="tt"><div class="k">Step 12</div><h2>Email the society</h2>
+          <p>Add the committee's addresses. The app writes the email from this project's numbers; open it in Gmail or Outlook, drag in the ZIP you saved, and send.</p></div><span class="state" data-state="email"></span></div>
+        <div class="fields">
+          <div class="f wide"><label for="mailTo">To: society emails (separate with commas or new lines)</label><textarea id="mailTo" rows="2" placeholder="secretary@society.in, chairman@society.in"></textarea><span class="hint" id="mailCheck"></span></div>
+          <div class="f wide"><label for="mailCc">CC (optional)</label><div class="inp"><input id="mailCc" type="text" placeholder="treasurer@society.in" autocomplete="off"></div></div>
+          <div class="f wide"><label for="mailSubject">Subject</label><div class="inp"><input id="mailSubject" type="text" autocomplete="off"></div></div>
+          <div class="f wide"><label for="mailBody">Message</label><textarea id="mailBody" rows="14"></textarea><span class="hint">Edit freely. "Rewrite from numbers" brings back the version built from the project.</span></div>
+        </div>
+        <ol class="sendsteps">
+          <li><b>Save the pack</b><span id="mailPackState">Generate the pack and click "Save all as ZIP" first.</span></li>
+          <li><b>Open the email</b><span class="row"><a class="btn primary" id="mailGmail" href="#" target="_blank" rel="noopener">Open in Gmail</a><a class="btn" id="mailOutlook" href="#" target="_blank" rel="noopener">Open in Outlook</a></span></li>
+          <li><b>Attach and send</b><span>Drag the saved ZIP into the email. Gmail turns files over 25 MB into a Drive link automatically.</span></li>
+        </ol>
+        <div class="row" style="margin-top:10px"><button class="btn" id="mailCopy" type="button">Copy email text</button><button class="btn" id="mailRewrite" type="button">Rewrite from numbers</button><span class="status" id="mailStatus"></span></div>
+      </section>
+      <footer class="note"><svg class="i"><use href="#i-lock"/></svg><span>Everything is generated in your browser. Nothing you type leaves it, except notes or PDF text you choose to send to Claude. Your draft stays in this browser; colleagues opening the same link start from their own copy.</span></footer>
+    </main>
+
+    <aside class="rail">
+      <div class="pack">
+        <div class="hd"><div class="n" id="kTitle">Sunrise Heights CHS</div><div class="s" id="kSub"></div><span class="tag" id="kVariant">SolarEdge</span></div>
+        <div class="hero"><div class="l">Net investment after subsidy</div><div class="v" id="kNet">–</div><div class="n" id="kNetN"></div></div>
+        <div class="kpis">
+          <div class="kpi"><div class="l">Yr-1 savings</div><div class="v" id="kSav">–</div><div class="n" id="kSavN"></div></div>
+          <div class="kpi"><div class="l">Payback</div><div class="v" id="kPay">–</div><div class="n" id="kPayN"></div></div>
+          <div class="kpi"><div class="l">25 yrs</div><div class="v" id="kLife">–</div><div class="n" id="kLifeN"></div></div>
+        </div>
+        <div class="tabs" role="tablist" id="chartTabs">
+          <button type="button" role="tab" data-c="cum" aria-selected="true">Payback</button>
+          <button type="button" role="tab" data-c="fin" aria-selected="false">CAPEX vs ZIP</button>
+          <button type="button" role="tab" data-c="loan" aria-selected="false">Loan EMI</button>
+          <button type="button" role="tab" data-c="opt" aria-selected="false">All options</button>
+        </div>
+        <div class="chartbox"><canvas id="chMain" aria-label="Chart"></canvas></div>
+        <div class="chartnote" id="chNote"></div>
+      </div>
+      <div class="gen">
+        <h3>Generate the pack</h3>
+        <p>Builds the proposal, up to 4 decks, 3 workbooks, the PO and the MoM in about 20 seconds. Then save the ZIP or any single file.</p>
+        <p class="miss" id="missing" hidden></p>
+        <button class="btn primary big" id="btnAll" type="button"><svg class="i"><use href="#i-sun"/></svg>Generate the pack</button>
+        <div class="status" id="genStatus" style="margin-top:8px"></div>
+        <div class="ready" id="readyOut" hidden>
+          <div class="rh"><span class="tick">✓</span><div><div class="rt" id="readyTitle">Pack ready</div><div class="rs" id="readySub"></div></div></div>
+          <button class="btn primary big" id="btnSaveZip" type="button"><svg class="i"><use href="#i-dl"/></svg>Save all as ZIP</button>
+        </div>
+        <div class="docs" id="docList"></div>
+      </div>
+      <div class="host"><svg class="i"><use href="#i-sun"/></svg><span id="libState">Loading tools…</span></div>
+    </aside>
+  </div>
+  <div class="credit"><span class="dot"></span><span>CHS Proposal Studio · <b>An Ananya Pundir app</b> · Business Development Manager – CHS, SolarSquare</span></div>
+</div>
+</div>
+
+<script src="engine.js" charset="utf-8"></script>
+<script src="deck.js" charset="utf-8"></script>
+<script>
+"use strict";
+const E = window.Engine;
+const $ = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+
+/* ───────── libraries: same-origin copies first, CDN as a fallback ───────── */
+const LIBS = {
+  JSZip: ["lib/jszip.min.js", "https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"],
+  Chart: ["lib/chart.umd.js", "https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"],
+  pdfjsLib: ["lib/pdf.min.js", "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"],
+  ExcelJS: ["lib/exceljs.min.js", "https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js"],
+  PptxGenJS: ["lib/pptxgen.bundle.js", "https://cdnjs.cloudflare.com/ajax/libs/pptxgenjs/3.12.0/pptxgen.bundle.js"],
+};
+const loading = {};
+function addScript(src) {
+  return new Promise((res, rej) => { const s = document.createElement("script"); s.charset = "utf-8"; s.src = src; s.onload = res; s.onerror = () => rej(new Error("load " + src)); document.head.appendChild(s); });
+}
+function lib(name) {
+  if (window[name]) return Promise.resolve(window[name]);
+  if (!loading[name]) loading[name] = (async () => {
+    for (const src of LIBS[name]) { try { await addScript(src); if (window[name]) return window[name]; } catch (e) { /* try next */ } }
+    throw new Error(`Couldn't load ${name}. Check your connection and reload the page.`);
+  })();
+  return loading[name];
+}
+
+/* ───────── state ───────── */
+const EXAMPLE = () => {
+  const s = E.defaults();
+  Object.assign(s, { society: "Sunrise Heights CHS", location: "Thane West, Maharashtra", capacity: 39.42, acCapacity: 0, modules: 73, moduleWp: 540,
+    seGen: 1420, strGen: 1400, ghi: 1850, shading: 3.12, seRate: 62, strRate: 58, tariff: 12, proposalDate: E.isoDate(new Date()),
+    structure: "WindPro Mount – 8 ft & 6 ft elevated" });
+  Object.assign(s.po, { customerName: "Sunrise Heights CHS", address: "Sample address, Ghodbunder Road, Thane West, Maharashtra 400615", date: E.isoDate(new Date()) });
+  s.vendors = E.EXAMPLE_VENDORS();
+  s._example = true;
+  return s;
+};
+const BLANK = () => { const s = E.defaults(); Object.assign(s, { capacity: 0, seGen: 0, strGen: 0, tariff: 0, seRate: 0, strRate: 0, moduleWp: 540 }); return s; };
+const store = { get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { } } };
+let S = EXAMPLE();
+const savedSign = store.get("ps.sign");
+if (savedSign) S.sign = { ...S.sign, ...savedSign };
+const draft = store.get("ps.draft");
+if (draft && draft.society !== undefined) { S = deepMerge(E.defaults(), draft); if (savedSign) S.sign = { ...S.sign, ...savedSign }; }
+if (!S.po.milestones || S.po.milestones.length !== 6) S.po.milestones = E.PO_MILESTONES.map(([p, n]) => ({ pct: p, name: n }));
+const SRC = {}; // field -> "pdf" | "filename" | "claude"
+let pdfDoc = null, pdfFile = null, pdfText = "", selectedPages = new Set(), momOverride = null;
+const esc = (t) => String(t ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const SITE_URL = "https://pundirannie07-cell.github.io/chs-proposal-studio/";
+const onPages = /(^|\.)github\.io$/.test(location.hostname);
+function deepMerge(a, b) { for (const k in b) { if (b[k] && typeof b[k] === "object" && !Array.isArray(b[k]) && a[k] && typeof a[k] === "object") deepMerge(a[k], b[k]); else a[k] = b[k]; } return a; }
+const getP = (p) => p.split(".").reduce((o, k) => (o == null ? o : o[k]), S);
+const setP = (p, v) => { const ks = p.split("."); let o = S; ks.slice(0, -1).forEach((k) => (o = o[k])); o[ks[ks.length - 1]] = v; };
+
+/* ───────── field schema ───────── */
+const F = {
+  project: [
+    ["society", "Society name", "text", { req: 1 }], ["location", "Location", "text"],
+    ["capacity", "DC capacity", "num", { u: "kWp", step: 0.01, req: 1 }], ["acCapacity", "AC capacity", "num", { u: "kW", step: 0.1, hint: "Optional" }],
+    ["modules", "Panels", "num", { u: "Nos.", step: 1 }], ["moduleWp", "Panel rating", "num", { u: "Wp", step: 5 }],
+    ["seGen", "SolarEdge generation", "num", { u: "kWh/kWp", step: 1, req: 1 }], ["strGen", "String generation", "num", { u: "kWh/kWp", step: 1, req: 1 }],
+    ["shading", "Shading loss", "num", { u: "%", step: 0.01 }], ["ghi", "GHI", "num", { u: "kWh/m²", step: 1 }],
+    ["structure", "Structure (proposal)", "text", { wide: 1, hint: "e.g. WindPro Mount – 8 ft elevated, or Al Rails – Flush Mount" }],
+  ],
+  price: [
+    ["seRate", "SolarEdge rate", "num", { u: "₹/Wp", step: 0.5, req: 1 }], ["strRate", "String rate", "num", { u: "₹/Wp", step: 0.5, req: 1 }],
+    ["tariff", "Electricity tariff", "num", { u: "₹/unit", step: 0.1, req: 1 }], ["proposalDate", "Proposal date", "date"],
+    ["optimizerWarranty", "Optimiser inverter warranty", "num", { u: "years", step: 1 }],
+  ],
+  finance: [
+    ["dp", "ZIP down payment", "num", { u: "%", scale: 100, step: 1 }], ["zipTenure", "ZIP EMI tenure", "sel", { opts: [6, 12, 18, 24, 36, 60].map((x) => [x, x + " months"]) }],
+    ["loanDp", "Loan down payment", "num", { u: "%", scale: 100, step: 1 }], ["loanRate", "Loan interest (reducing)", "num", { u: "% p.a.", scale: 100, step: 0.1, hint: "Blank = table default" }],
+    ["loanTenure", "Loan tenure", "num", { u: "months", step: 6 }], ["subsidyMonth", "Subsidy credited in month", "num", { u: "#", step: 1 }],
+  ],
+  opex: [
+    ["opex.ppa", "OPEX tariff", "num", { u: "₹/unit", step: 0.25, hint: "Blank = half the grid tariff" }], ["opex.term", "OPEX term", "num", { u: "years", step: 1, hint: "Blank = 10 years" }],
+    ["opex.depositPct", "Security deposit", "num", { u: "%", scale: 100, step: 1 }], ["opex.ppaEsc", "OPEX tariff escalation", "num", { u: "% / yr", scale: 100, step: 0.5, hint: "Blank = fixed for the term" }],
+  ],
+  model: [
+    ["subsidyPerKw", "Subsidy", "num", { u: "₹/kWp", step: 500 }], ["amc", "AMC from year 6", "num", { u: "₹/kWp/yr", step: 50 }],
+    ["deg1", "Year-1 degradation", "num", { u: "%", scale: 100, step: 0.05 }], ["deg2", "Yearly degradation after", "num", { u: "%", scale: 100, step: 0.05 }],
+  ],
+  po: [
+    ["po.customerName", "Customer (as on letterhead)", "text"], ["po.date", "PO date", "date"], ["po.expiry", "Offer valid until", "date", { hint: "Blank = PO date + 15 days" }],
+    ["po.address", "Customer address", "text", { wide: 1 }], ["po.email", "Customer email", "text"], ["po.gstin", "Customer GSTIN", "text"],
+    ["po.custSignatory", "Customer signatory", "text"], ["po.custDesignation", "Signatory designation", "text"],
+    ["po.capacityLabel", "Capacity label", "text", { hint: "Blank = e.g. 40 (39.42) kWp" }], ["po.discom", "DISCOM", "text"],
+  ],
+  po2: [
+    ["po.moduleMake", "Module make", "text"], ["po.moduleSpec", "Module spec", "text", { hint: "Blank = DCR Monoperc – <Wp> Wp" }],
+    ["po.inverterMake", "Inverter make", "text", { hint: "Blank = by chosen option" }], ["po.inverterSpec", "Inverter spec", "text"],
+    ["po.inverterWarranty", "Inverter warranty", "text"], ["po.structureHeight", "Structure height", "text"],
+    ["po.acCableSpec", "AC cable spec", "text"], ["po.pr", "Performance ratio", "text"], ["po.expectedGen", "Expected generation", "num", { u: "kWh/kWp", hint: "Blank = chosen option" }],
+    ["po.timelineDays", "Project timeline", "num", { u: "days" }], ["po.usdRate", "USD rate assumed", "num", { u: "₹" }], ["po.amcYears", "CMC years included", "num", { u: "yrs" }],
+  ],
+  mom: [["panelBrand", "Panel brand discussed", "text"], ["inverterBrand", "Inverter brand discussed", "text"],
+    ["pending.0", "Pending item 1", "text"], ["pending.1", "Pending item 2", "text"], ["pending.2", "Pending item 3", "text"], ["pending.3", "Pending item 4", "text"]],
+  sign: [["sign.name", "Name", "text"], ["sign.designation", "Designation", "text"], ["sign.phone", "Phone", "text"], ["sign.email", "Email", "text"]],
+};
+const REQ = new Set();
+function renderFields() {
+  for (const [g, list] of Object.entries(F)) {
+    const box = $(`[data-group="${g}"]`);
+    box.innerHTML = "";
+    for (const [k, label, type, o = {}] of list) {
+      if (o.req) REQ.add(k);
+      const id = "f_" + k.replace(/\./g, "_");
+      const d = document.createElement("div");
+      d.className = "f" + (o.wide ? " wide" : "");
+      d.dataset.k = k;
+      let ctl;
+      if (type === "sel") ctl = `<select id="${id}">${o.opts.map(([v, t]) => `<option value="${v}">${t}</option>`).join("")}</select>`;
+      else ctl = `<input id="${id}" type="${type === "num" ? "number" : type}" ${type === "num" ? `step="${o.step || "any"}" inputmode="decimal"` : ""} autocomplete="off">`;
+      d.innerHTML = `<label for="${id}">${label}<span class="src" hidden></span></label><div class="inp">${ctl}${o.u ? `<span class="u">${o.u}</span>` : ""}</div>${o.hint ? `<span class="hint">${o.hint}</span>` : ""}`;
+      const el = d.querySelector("input,select");
+      el.addEventListener("input", () => {
+        let v = el.value;
+        if (type === "num") v = v === "" ? 0 : Number(v) / (o.scale || 1);
+        if (type === "sel") v = Number(v);
+        if (k.startsWith("pending.")) S.pending[+k.split(".")[1]] = v; else setP(k, v);
+        if (SRC[k] && k !== "society") delete SRC[k];
+        markExampleEdited();
+        if (k.startsWith("sign.")) store.set("ps.sign", S.sign);
+        if (k === "capacity" && !S.loanRate) updateLoanHint();
+        if (k === "tariff") updateOpexHint();
+        schedule();
+      });
+      d._o = o; d._type = type;
+      box.appendChild(d);
+    }
+  }
+}
+function fillFields() {
+  for (const d of $$(".f[data-k]")) {
+    const k = d.dataset.k, o = d._o || {}, el = d.querySelector("input,select");
+    if (!el || document.activeElement === el) continue;
+    let v = k.startsWith("pending.") ? S.pending[+k.split(".")[1]] : getP(k);
+    if (d._type === "num") el.value = v ? +(v * (o.scale || 1)).toFixed(6) : "";
+    else el.value = v ?? "";
+    const b = d.querySelector(".src");
+    if (SRC[k]) { b.hidden = false; b.className = "src " + SRC[k]; b.textContent = SRC[k] === "pdf" ? "from PDF" : SRC[k] === "filename" ? "from filename" : "by Claude"; } else b.hidden = true;
+    d.classList.toggle("missing", REQ.has(k) && !v);
+  }
+  $("#notes").value = S.notes || "";
+  $$("#variantSeg button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.v === S.variant)));
+  updateLoanHint(); updateOpexHint();
+}
+function updateOpexHint() {
+  const d = $('.f[data-k="opex.ppa"] .hint');
+  if (d) d.textContent = S.tariff ? `Blank = ₹ ${Math.round(S.tariff * 0.5 * 2) / 2}/unit, half of ₹ ${S.tariff}` : "Blank = half the grid tariff";
+}
+function updateLoanHint() {
+  const d = $('.f[data-k="loanRate"] .hint');
+  if (d) d.textContent = `Blank = ${S.capacity >= 50 ? "15% (CS, ≥ 50 kWp)" : "17% (CF, < 50 kWp)"}`;
+}
+function markExampleEdited() { if (S._example) { S._example = false; } }
+
+/* ───────── milestones editor ───────── */
+function renderMilestones() {
+  const box = $("#msEditor");
+  box.innerHTML = "";
+  S.po.milestones.forEach((m, i) => {
+    const r = document.createElement("div");
+    r.className = "ms";
+    r.innerHTML = `<div class="inp"><input id="ms_p_${i}" type="number" step="1" value="${Math.round(m.pct * 1000) / 10}" aria-label="Milestone ${i + 1} percent"><span class="u">%</span></div>
+      <div class="inp"><input id="ms_n_${i}" type="text" value="${m.name.replace(/"/g, "&quot;")}" aria-label="Milestone ${i + 1} name"></div>`;
+    r.querySelector(`#ms_p_${i}`).addEventListener("input", (e) => { m.pct = (Number(e.target.value) || 0) / 100; schedule(); });
+    r.querySelector(`#ms_n_${i}`).addEventListener("input", (e) => { m.name = e.target.value; schedule(); });
+    box.appendChild(r);
+  });
+}
+function msSumOk() { return Math.abs(S.po.milestones.reduce((a, m) => a + m.pct, 0) - 1) < 1e-6; }
+
+/* ───────── brand slide chips ───────── */
+const BRAND = [["panels", "Right panel", 1], ["inverters", "Right inverter", 1], ["structure", "Reliable structure", 1], ["windpro", "WindPro Mount", 1], ["iitb_letter", "IIT Bombay letter", 0],
+  ["nord", "Nord lock washers", 1], ["cleaning", "Cleaning", 1], ["reports", "Savings & audit reports", 1], ["certifications", "Certifications", 1], ["inspection", "Inspection protocol", 0]];
+let brandSel = new Set(store.get("ps.brand") || BRAND.filter((b) => b[2]).map((b) => b[0]));
+function renderChips() {
+  $("#brandChips").innerHTML = BRAND.map(([k, t]) => `<label class="slide"><img src="assets/deck/${k}.jpg" alt="${t} slide" loading="lazy"><span><input type="checkbox" id="br_${k}" ${brandSel.has(k) ? "checked" : ""}>${t}</span></label>`).join("");
+  BRAND.forEach(([k]) => $("#br_" + k).addEventListener("change", (e) => { e.target.checked ? brandSel.add(k) : brandSel.delete(k); store.set("ps.brand", [...brandSel]); update(); }));
+}
+const PITCH_DEFAULT = () => E.PITCH.filter((p) => p[2]).map((p) => p[0]);
+let pitchSel = new Set(store.get("ps.pitch") || PITCH_DEFAULT());
+function renderPitch() {
+  $("#pitchChips").innerHTML = E.PITCH.map(([k, t]) => `<label class="slide"><img src="assets/pitch/${k}_t.jpg" alt="" loading="lazy"><span><input type="checkbox" data-pitch="${k}" ${pitchSel.has(k) ? "checked" : ""}>${k.startsWith("e") ? "Overview: " : ""}${esc(t)}</span></label>`).join("");
+}
+$("#pitchChips").addEventListener("change", (e) => { const k = e.target.dataset.pitch; if (!k) return; e.target.checked ? pitchSel.add(k) : pitchSel.delete(k); store.set("ps.pitch", [...pitchSel]); update(); });
+$("#pitchDefault").addEventListener("click", () => { pitchSel = new Set(PITCH_DEFAULT()); store.set("ps.pitch", [...pitchSel]); renderPitch(); update(); });
+$("#pitchNone").addEventListener("click", () => { pitchSel = new Set(); store.set("ps.pitch", []); renderPitch(); update(); });
+
+/* ───────── compare vendors ───────── */
+const VF = E.VENDOR_FIELDS.filter(([k]) => k !== "name");
+const competitors = () => (S.vendors || []).filter((v) => v && String(v.name || "").trim());
+const fmtV = (f, v) => (v === "" || v === undefined || v === null ? "–" : f[3] === "num" ? `${v}${f[4] ? " " + f[4] : ""}` : String(v));
+function ctlFor(f, val, i) {
+  const [k, lab, , type, o] = f, v = val === undefined || val === null ? "" : val;
+  const aria = `aria-label="${esc(lab)}, competitor ${i + 1}"`;
+  if (type === "sel") return `<select data-vi="${i}" data-k="${k}" ${aria}>${o.map((x) => `<option value="${esc(x)}"${x === v ? " selected" : ""}>${x ? esc(x) : "Not stated"}</option>`).join("")}</select>`;
+  return `<input type="${type === "num" ? "number" : "text"}"${type === "num" ? ' inputmode="decimal" step="any"' : ""} data-vi="${i}" data-k="${k}" value="${esc(v)}" placeholder="Not stated" ${aria}>`;
+}
+function renderVendorTable() {
+  if (!Array.isArray(S.vendors)) S.vendors = [];
+  const vs = S.vendors;
+  let h = `<thead><tr><th scope="col">Term</th><th scope="col">SolarSquare<div class="un">this project</div></th>${vs.map((v, i) => `<th scope="col"><div class="vh"><input data-vi="${i}" data-k="name" value="${esc(v.name)}" placeholder="Competitor ${i + 1} name" aria-label="Competitor ${i + 1} name"><button class="x" type="button" data-rm="${i}" aria-label="Remove competitor ${i + 1}" title="Remove">×</button></div></th>`).join("")}</tr></thead>`;
+  for (const [cat, label, w] of E.RUBRIC) {
+    h += `<tbody><tr class="cat"><td>${label} · ${Math.round(w * 100)}%</td><td class="sc" data-sc="ss:${cat}"></td>${vs.map((_, i) => `<td class="sc" data-sc="${i}:${cat}"></td>`).join("")}</tr>`;
+    for (const f of VF.filter((x) => x[2] === cat)) h += `<tr><td>${esc(f[1])}${f[3] === "num" && f[4] ? ` <span class="un">${esc(f[4])}</span>` : ""}</td><td class="ss" data-ssk="${f[0]}"></td>${vs.map((v, i) => `<td>${ctlFor(f, v[f[0]], i)}</td>`).join("")}</tr>`;
+    h += "</tbody>";
+  }
+  $("#vTable").innerHTML = h;
+  scoreVendors();
+}
+function scoreVendors() {
+  if (!Array.isArray(S.vendors)) S.vendors = [];
+  const ss = E.solarSquareVendor(S), ctx = { cap: S.capacity, subsidyPerKw: S.subsidyPerKw };
+  $$("#vTable [data-ssk]").forEach((td) => { const f = VF.find((x) => x[0] === td.dataset.ssk); td.textContent = fmtV(f, ss[f[0]]); });
+  const all = [ss, ...S.vendors], sc = all.map((v) => E.scoreVendor(v, ctx));
+  sc.forEach((r, i) => E.RUBRIC.forEach(([cat]) => { const td = $(`#vTable [data-sc="${i ? i - 1 : "ss"}:${cat}"]`); if (td) td.textContent = `${Math.round(r.cats[cat])} / 100`; }));
+  const named = all.map((v, i) => ({ v, r: sc[i], i })).filter((x) => !x.i || String(x.v.name || "").trim());
+  const best = Math.max(...named.map((x) => x.r.total));
+  $("#vScores").innerHTML = named.map(({ v, r }) => `<div class="score${named.length > 1 && r.total === best ? " lead" : ""}"><div class="nm">${esc(v.name)}</div><div class="tot">${r.total.toFixed(1)}<small> / 100</small></div><div class="vd">${r.verdict}</div><div class="bar"><i style="width:${Math.max(2, Math.min(100, r.total))}%"></i></div><div class="fl${r.flags.length ? " bad" : ""}">${r.flags.length ? `${r.flags.length} red flag${r.flags.length > 1 ? "s" : ""}` : "No red flags"}${r.netWp !== null && !isNaN(r.netWp) ? ` · ₹ ${r.netWp.toFixed(1)}/Wp net` : ""}</div></div>`).join("")
+    + (named.length < 2 ? '<div class="score ghost">Add a competitor to score them side by side and build the comparison deck.</div>' : "");
+}
+function vStatus(t, cls) { const el = $("#vStatus"); el.textContent = t; el.className = "status" + (cls ? " " + cls : ""); }
+$("#vTable").addEventListener("input", (e) => {
+  const el = e.target.closest("[data-vi]"); if (!el) return;
+  const v = S.vendors[+el.dataset.vi], k = el.dataset.k, f = E.VENDOR_FIELDS.find((x) => x[0] === k);
+  if (!v) return;
+  v[k] = f && f[3] === "num" ? (el.value === "" ? "" : Number(el.value)) : el.value;
+  markExampleEdited(); scoreVendors(); schedule();
+});
+$("#vTable").addEventListener("click", (e) => { const b = e.target.closest("[data-rm]"); if (!b) return; S.vendors.splice(+b.dataset.rm, 1); renderVendorTable(); update(); vStatus(""); });
+$("#vAdd").addEventListener("click", () => {
+  if (S.vendors.length >= 3) { vStatus("Up to 3 competitors fit in one comparison deck.", "bad"); return; }
+  S.vendors.push({ name: "" }); renderVendorTable(); update(); vStatus("");
+  $(`#vTable [data-vi="${S.vendors.length - 1}"][data-k="name"]`)?.focus();
+});
+$("#vExample").addEventListener("click", () => { S.vendors = E.EXAMPLE_VENDORS(); renderVendorTable(); update(); vStatus("Sample competitors loaded. Replace them with the real quotes before you send anything.", "ok"); });
+$("#vClear").addEventListener("click", () => { S.vendors = []; renderVendorTable(); update(); vStatus(""); });
+
+/* ───────── compute + live summary ───────── */
+let R = null, tmr = null, charts = {};
+function schedule() { clearTimeout(tmr); tmr = setTimeout(update, 140); }
+function css(v) { return getComputedStyle(document.documentElement).getPropertyValue(v).trim(); }
+function update() {
+  const miss = E.missing(S);
+  $("#exampleBanner").hidden = !S._example;
+  const m = $("#missing");
+  if (!msSumOk()) miss.push("PO milestones must total 100%");
+  m.hidden = !miss.length;
+  m.textContent = miss.length ? "Still needed: " + miss.join(", ") + "." : "";
+  $("#btnAll").disabled = !!miss.length;
+  $$("#docList button").forEach((b) => { const d = DOCS.find((x) => x.id === b.dataset.doc); b.disabled = (!!miss.length && b.dataset.doc !== "mom") || !avail(d); });
+  $$("#docList .doc").forEach((row) => { const d = DOCS.find((x) => x.id === row.dataset.row); row.querySelector(".ds").textContent = typeof d.desc === "function" ? d.desc() : d.desc; row.style.opacity = avail(d) ? "" : ".6"; });
+  scoreVendors();
+  const tot = S.po.milestones.reduce((a, x) => a + x.pct, 0);
+  $("#msSum").textContent = `Total ${Math.round(tot * 1000) / 10}%`;
+  $("#msSum").className = "sum" + (msSumOk() ? "" : " bad");
+  $$(".f[data-k]").forEach((d) => { const k = d.dataset.k; if (REQ.has(k)) d.classList.toggle("missing", !getP(k)); });
+  $("#kTitle").textContent = S.society || "New project";
+  $("#kVariant").textContent = S.variant === "se" ? "SolarEdge" : "String";
+  saveDraft();
+  renderSteps();
+  if (typeof markPack === "function") markPack();
+  if (typeof renderMail === "function" && S.mail) renderMail();
+  if (!S.capacity || !S.seGen || !S.strGen || !S.seRate || !S.strRate || !S.tariff) { R = null; renderMom(); clearKpis(); return; }
+  try { R = E.compute(S); } catch (e) { R = null; console.error(e); return; }
+  const c = R.chosen;
+  $("#kNet").textContent = E.rs(c.net); $("#kNetN").textContent = `${E.rs(c.post)} incl. GST − ${E.rs(c.subsidy)} subsidy`;
+  $("#kSav").textContent = E.rs(c.y1Savings); $("#kSavN").textContent = `≈ ${E.rs(c.y1Savings / 12)} a month`;
+  $("#kPay").textContent = `${Math.round(c.paybackMonths)} mo`; $("#kPayN").textContent = `XIRR ${E.pct(c.xirr)}`;
+  $("#kSub").textContent = `${E.fmtCap(S.capacity)} kWp · ${E.inr(c.y1Gen)} units/yr${S.location ? " · " + S.location : ""}`;
+  $("#kLife").textContent = E.lakh(c.lifetime); $("#kLifeN").textContent = `net savings`;
+  renderMom();
+  drawCharts();
+}
+const STEPS = [["design", "Design"], ["project", "Project"], ["rates", "Rates"], ["finance", "Finance"], ["po", "PO"], ["minutes", "MoM"], ["compare", "Compare"], ["library", "Proof"], ["slides", "Deck"], ["downloads", "Library"], ["signoff", "Sign-off"], ["email", "Email"]];
+function stepState(id) {
+  if (id === "design") return pdfFile ? (selectedPages.size ? ["done", `${selectedPages.size} page${selectedPages.size > 1 ? "s" : ""} in deck`] : ["done", "PDF loaded"]) : ["", S._example ? "Example data" : "Optional"];
+  if (id === "project") { const n = ["society", "capacity", "seGen", "strGen"].filter((k) => !S[k]).length; return n ? ["need", `${n} needed`] : ["done", "Complete"]; }
+  if (id === "rates") { const n = ["seRate", "strRate", "tariff"].filter((k) => !S[k]).length; return n ? ["need", `${n} needed`] : ["done", "Complete"]; }
+  if (id === "finance") return ["done", "Defaults set"];
+  if (id === "po") return msSumOk() ? ["done", "Ready"] : ["need", "Milestones ≠ 100%"];
+  if (id === "minutes") return momOverride ? ["done", "Written by Claude"] : ["done", "Standard MoM"];
+  if (id === "slides") return ["done", `${brandSel.size} brand + ${pitchSel.size} pitch slides`];
+  if (id === "library") { const L = S.library || {}; const n = ["sve", "mahi", "map", "highrise"].filter((k) => L[k]).length + (L.sops ? 3 : 0); return ["done", n ? `${n} item${n > 1 ? "s" : ""} included` : "Nothing included"]; }
+  if (id === "compare") { const n = competitors().length; return n ? ["done", `${n} competitor${n > 1 ? "s" : ""} scored`] : ["", "Optional"]; }
+  if (id === "downloads") { const n = LIBFILES.filter((f) => S.library && S.library[f.lib]).length; return ["done", `${LIBFILES.length} files · ${n} in ZIP`]; }
+  if (id === "email") { const m = E.parseEmails(S.mail && S.mail.to); return m.bad.length ? ["need", `${m.bad.length} invalid address${m.bad.length > 1 ? "es" : ""}`] : m.ok.length ? ["done", `${m.ok.length} recipient${m.ok.length > 1 ? "s" : ""}`] : ["", "Add emails"]; }
+  if (id === "signoff") return S.sign.name && S.sign.phone && S.sign.email ? ["done", "Complete"] : ["need", "Add your details"];
+}
+function renderSteps() {
+  let done = 0;
+  $("#stepNav").innerHTML = STEPS.map(([id, t], i) => { const [st] = stepState(id); if (st === "done") done++; return `<a href="#${id}" class="${st}" data-go="${id}"><span class="d">${st === "done" ? "✓" : i + 1}</span>${t}</a>`; }).join("");
+  STEPS.forEach(([id]) => { const [st, txt] = stepState(id); const el = $(`[data-state="${id}"]`); if (el) { el.className = "state " + st; el.textContent = txt; } });
+  $("#progTxt").textContent = `${done} of ${STEPS.length} ready`; $("#progBar").style.width = (done / STEPS.length * 100) + "%";
+}
+document.addEventListener("click", (e) => { const a = e.target.closest("[data-go]"); if (!a) return; e.preventDefault(); $("#" + a.dataset.go)?.scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "start" }); });
+function clearKpis() { $("#kSub").textContent = "Add capacity, generation, rates and tariff to see the numbers"; ["#kNet", "#kSav", "#kPay", "#kLife"].forEach((s) => ($(s).textContent = "–")); ["#kNetN", "#kSavN", "#kPayN", "#kLifeN"].forEach((s) => ($(s).textContent = "")); }
+let chartTab = "cum";
+async function drawCharts() {
+  const Chart = await lib("Chart").catch(() => null);
+  if (!Chart || !R) return;
+  const ink = css("--muted"), grid = css("--grid"), a = css("--chart-a"), b = css("--chart-b"), c3 = css("--chart-c"), c4 = css("--chart-d");
+  const lk = (v) => Math.round(v / 1e3) / 100;
+  let type = "line", data, title, note, unit = "L";
+  if (chartTab === "cum") {
+    const yrs = R.roi.se.rows.map((r) => "Y" + r.year);
+    data = { labels: yrs, datasets: [
+      { label: "SolarEdge", data: R.roi.se.cumulative.map(lk), borderColor: a, backgroundColor: a + "22", fill: "origin", pointRadius: 0, borderWidth: 2.5, tension: .25 },
+      { label: "String", data: R.roi.st.cumulative.map(lk), borderColor: b, backgroundColor: b, pointRadius: 0, borderWidth: 2, tension: .25, borderDash: [5, 4] }] };
+    title = "Cumulative cash position (₹ lakh)";
+    note = `Crosses zero at breakeven: SolarEdge year ${R.roi.se.breakevenYear}, String year ${R.roi.st.breakevenYear}.`;
+  } else if (chartTab === "fin") {
+    const zy = R.cz.zip.years.map((y) => "Y" + y.year);
+    data = { labels: zy, datasets: [
+      { label: "CAPEX", data: R.cz.capex.years.map((y) => lk(y.M)), borderColor: a, backgroundColor: a + "22", fill: "origin", pointRadius: 0, borderWidth: 2.5, tension: .25 },
+      { label: "ZIP", data: R.cz.zip.years.map((y) => lk(y.M)), borderColor: b, backgroundColor: b, pointRadius: 0, borderWidth: 2, borderDash: [5, 4], tension: .25 }] };
+    title = `Net savings, CAPEX vs ZIP (₹ lakh)`;
+    note = `ZIP: ${E.rs(R.cz.zip.down)} down, ${E.rs(R.cz.zip.monthlyEmi)}/month for ${R.cz.zip.tenure} months. 25-yr gap ${E.lakh(R.cz.capex.sav25 - R.cz.zip.sav25)}.`;
+  } else if (chartTab === "opt") {
+    const O = E.opexFor(S, R), ly = E.loan25(S, R).rows.filter((r) => r.m > 0 && r.m % 12 === 0), yl = R.cz.capex.years.map((y) => "Y" + y.year);
+    const ds = (label, arr, col, w, dash) => ({ label, data: arr, borderColor: col, backgroundColor: col, pointRadius: 0, borderWidth: w, borderDash: dash, tension: .25 });
+    data = { labels: yl, datasets: [ds("CAPEX", R.cz.capex.years.map((y) => lk(y.M)), a, 2.5, []), ds("ZIP", R.cz.zip.years.map((y) => lk(y.M)), b, 2, []),
+      ds("Loan", ly.map((r) => lk(r.cumNet)), c3, 2, [6, 4]), ds("OPEX", O.years.map((y) => lk(y.cumNet)), c4, 2, [2, 3])] };
+    title = "Four ways to pay: net savings (₹ lakh)";
+    note = `After 25 years: CAPEX ${E.lakh(R.cz.capex.sav25)}, ZIP ${E.lakh(R.cz.zip.sav25)}, loan ${E.lakh(ly[ly.length - 1].cumNet)}, OPEX ${E.lakh(O.sav25)} (₹ ${O.ppaRate}/unit for ${O.term} yrs, ${E.rs(O.deposit)} deposit).`;
+  } else {
+    const rows = R.loan.rows.slice(1);
+    type = "bar"; unit = "";
+    data = { labels: rows.map((r) => "M" + r.m), datasets: [
+      { type: "bar", label: "EMI", data: rows.map((r) => Math.round(r.emi)), backgroundColor: a + "cc", borderRadius: 3 },
+      { type: "line", label: "Solar savings", data: rows.map((r) => Math.round(r.savings)), borderColor: b, backgroundColor: b, pointRadius: 0, borderWidth: 2.5 }] };
+    title = "Monthly EMI vs solar savings (₹)";
+    note = `Loan ${E.rs(R.loan.principal)} at ${E.pct(R.loan.rate)} for ${R.loan.tenure} months. Savings cover ${Math.round(R.loan.coverY1 * 100)}% of the EMI in year 1.`;
+  }
+  const opts = { responsive: true, maintainAspectRatio: false, animation: false, interaction: { mode: "index", intersect: false },
+    plugins: { legend: { labels: { color: ink, boxWidth: 10, boxHeight: 10, font: { size: 11 } } }, title: { display: true, text: title, color: ink, font: { size: 12, weight: "600" } },
+      tooltip: { callbacks: { label: (x) => unit ? `${x.dataset.label}: ₹ ${x.parsed.y.toFixed(2)} L` : `${x.dataset.label}: ${E.rs(x.parsed.y)}` } } },
+    scales: { x: { ticks: { color: ink, font: { size: 10 }, maxRotation: 0, autoSkipPadding: 10 }, grid: { display: false } },
+      y: { ticks: { color: ink, font: { size: 10 }, callback: (v) => unit ? v + " L" : (v >= 1000 ? Math.round(v / 1000) + "k" : v) }, grid: { color: grid } } } };
+  $("#chNote").textContent = note;
+  if (charts.main) charts.main.destroy();
+  charts.main = new Chart($("#chMain"), { type, data, options: opts });
+}
+$$("#chartTabs button").forEach((t) => t.addEventListener("click", () => {
+  chartTab = t.dataset.c; $$("#chartTabs button").forEach((x) => x.setAttribute("aria-selected", String(x === t))); drawCharts();
+}));
+matchMedia("(prefers-color-scheme: dark)").addEventListener?.("change", () => { Object.values(charts).forEach((c) => c.destroy()); charts = {}; drawCharts(); });
+new MutationObserver(() => { Object.values(charts).forEach((c) => c.destroy()); charts = {}; drawCharts(); }).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+function saveDraft() { const c = { ...S }; store.set("ps.draft", c); }
+
+/* ───────── MoM ───────── */
+function renderMom() {
+  if (!S.society || !S.capacity) { $("#momOut").textContent = "Add the society name and capacity to see the MoM."; return; }
+  $("#momOut").textContent = momOverride || E.buildMoM(S, R);
+  $("#btnResetMom").hidden = !momOverride;
+}
+$("#notes").addEventListener("input", (e) => { S.notes = e.target.value; saveDraft(); });
+$("#btnResetMom").addEventListener("click", () => { momOverride = null; renderMom(); $("#momStatus").textContent = ""; });
+$("#btnCopyMom").addEventListener("click", async () => {
+  const t = $("#momOut").textContent;
+  try { await navigator.clipboard.writeText(t); $("#momStatus").textContent = "Copied. Paste it into the committee group."; $("#momStatus").className = "status ok"; }
+  catch (e) { const r = document.createRange(); r.selectNodeContents($("#momOut")); const sel = getSelection(); sel.removeAllRanges(); sel.addRange(r); $("#momStatus").textContent = "Text selected. Press Ctrl+C / ⌘C to copy."; }
+});
+
+/* ───────── Claude (sample capability, viewer's own account) ───────── */
+let sample = null, ctl = null;
+const SAMPLE_ERR = { not_granted: "Claude wasn't allowed for this page, so the standard MoM is kept.", rate_limited: "Claude is busy. Try again in a minute.", cancelled: "Stopped." };
+(async () => {
+  try { sample = window.claude ? await window.claude.use("sample") : null; } catch (e) { sample = null; }
+  if (sample) { $("#btnPolish").hidden = false; }
+})();
+$("#btnStop").addEventListener("click", () => ctl?.abort());
+$("#btnPolish").addEventListener("click", async () => {
+  if (!sample) return;
+  const base = E.buildMoM(S, R);
+  const notes = (S.notes || "").trim();
+  if (!notes) { $("#momStatus").textContent = "Add meeting notes first, then ask Claude to weave them in."; $("#momStatus").className = "status bad"; return; }
+  const prompt = `You edit a WhatsApp Minutes of Meeting for a SolarSquare housing-society (CHS) rooftop solar meeting.
+
+RULES
+- Keep the exact structure, emojis, dividers, header, project snapshot, links and sign-off of the BASE MoM.
+- Weave each meeting note into the matching numbered point (1-8) in the same crisp, benefit-led tone: one or two sentences per point, ending on why it matters to the society. If a note fits no point, add one short extra numbered point before "9. PENDING".
+- Only items the notes say SolarSquare owes or will send go into "9. PENDING FROM SOLARSQUARE"; keep already-filled pending lines; leave the rest as "__________".
+- WhatsApp syntax only: *bold* and _italic_. No markdown headings, tables or **double asterisks**.
+- Never invent numbers, dates, prices or promises. Keep "📅 *Date:* __________" blank.
+- Reply with ONLY the final MoM text.
+
+MEETING NOTES
+${notes}
+
+BASE MoM
+${base}`;
+  ctl = new AbortController();
+  $("#btnPolish").disabled = true; $("#btnStop").hidden = false;
+  $("#momStatus").className = "status"; $("#momStatus").textContent = "Claude is writing…";
+  try {
+    const { text, truncated } = await sample(prompt, { modelTier: "complex", signal: ctl.signal, cache: false, onText: ({ text }) => { $("#momOut").textContent = text; } });
+    momOverride = text.trim();
+    $("#momStatus").className = "status ok"; $("#momStatus").textContent = truncated ? "Done, but the answer was cut short. Check the end." : "Done. Check it, then copy.";
+  } catch (e) {
+    if (e && e.text) momOverride = e.text;
+    $("#momStatus").className = "status bad"; $("#momStatus").textContent = SAMPLE_ERR[e?.code] || "Claude couldn't finish this time. The standard MoM is still available.";
+  } finally { $("#btnPolish").disabled = false; $("#btnStop").hidden = true; renderMom(); renderSteps(); }
+});
+$("#btnAiRead").addEventListener("click", async () => {
+  if (!sample || !pdfText) return;
+  const btn = $("#btnAiRead"); btn.disabled = true;
+  $("#pdfStatus").className = "status"; $("#pdfStatus").textContent = "Claude is reading the design…";
+  try {
+    const j = await sample.json(`From this SolarSquare rooftop-solar design PDF text, extract the project fields. Reply with only a JSON object with these keys (use null when absent, numbers without units):
+{"society": string, "location": string, "capacity_kwp": number, "ac_capacity_kw": number, "modules": number, "module_wp": number, "solaredge_gen_kwh_per_kwp": number, "string_gen_kwh_per_kwp": number, "ghi": number, "shading_loss_pct": number}
+"solaredge_gen" and "string_gen" are the Year-1 generation in kWh/kWp for the SolarEdge/optimiser and the String inverter options.
+
+PDF TEXT
+${pdfText.slice(0, 45000)}`, { modelTier: "complex" });
+    const map = { society: "society", location: "location", capacity_kwp: "capacity", ac_capacity_kw: "acCapacity", modules: "modules", module_wp: "moduleWp",
+      solaredge_gen_kwh_per_kwp: "seGen", string_gen_kwh_per_kwp: "strGen", ghi: "ghi", shading_loss_pct: "shading" };
+    let n = 0;
+    for (const [jk, sk] of Object.entries(map)) {
+      const v = j?.[jk];
+      if (v === null || v === undefined || v === "") continue;
+      if (!S[sk] || SRC[sk] === "filename") { S[sk] = typeof S[sk] === "number" ? Number(v) : String(v); SRC[sk] = "claude"; n++; }
+    }
+    fillFields(); update();
+    $("#pdfStatus").className = "status ok"; $("#pdfStatus").textContent = n ? `Claude filled ${n} field${n > 1 ? "s" : ""}. Check the purple badges in step 2.` : "Claude found nothing new. Fill the remaining fields by hand.";
+  } catch (e) {
+    $("#pdfStatus").className = "status bad"; $("#pdfStatus").textContent = SAMPLE_ERR[e?.code] || "Claude couldn't read this PDF. Fill the fields by hand.";
+  } finally { btn.disabled = false; refreshAiBtn(); }
+});
+function refreshAiBtn() { $("#btnAiRead").hidden = !(sample && pdfText && E.missing(S).some((m) => /name|capacity|generation/i.test(m))); }
+
+/* ───────── design PDF ───────── */
+const drop = $("#drop"), fileIn = $("#file");
+drop.addEventListener("click", () => fileIn.click());
+drop.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); fileIn.click(); } });
+drop.addEventListener("dragover", (e) => { e.preventDefault(); drop.classList.add("over"); });
+drop.addEventListener("dragleave", () => drop.classList.remove("over"));
+drop.addEventListener("drop", (e) => { e.preventDefault(); drop.classList.remove("over"); const f = e.dataTransfer.files[0]; if (f) loadPdf(f); });
+fileIn.addEventListener("change", () => { if (fileIn.files[0]) loadPdf(fileIn.files[0]); });
+
+async function loadPdf(file) {
+  const st = $("#pdfStatus");
+  st.className = "status"; st.textContent = "Reading " + file.name + "…";
+  try {
+    const pdfjs = await lib("pdfjsLib");
+    pdfjs.GlobalWorkerOptions.workerSrc = "lib/pdf.worker.min.js";
+    const buf = await file.arrayBuffer();
+    pdfDoc = await pdfjs.getDocument({ data: new Uint8Array(buf.slice(0)) }).promise;
+    pdfFile = { name: file.name, buf };
+    const pages = [];
+    for (let i = 1; i <= pdfDoc.numPages; i++) pages.push(pageText(await (await pdfDoc.getPage(i)).getTextContent()));
+    pdfText = pages.join("\n\f\n");
+    const { fields, source } = E.extractDesign(pdfText, file.name);
+    // a new project: start from defaults, keep sign-off, rates & tariff typed for this session
+    const keep = { sign: S.sign, seRate: S._example ? 0 : S.seRate, strRate: S._example ? 0 : S.strRate, tariff: S._example ? 0 : S.tariff };
+    S = deepMerge(BLANK(), keep);
+    Object.keys(SRC).forEach((k) => delete SRC[k]);
+    Object.assign(S, fields); Object.assign(SRC, source);
+    S.po.customerName = ""; momOverride = null; S.library = LIB_DEFAULT(); designCache = { key: null, imgs: [] };
+    selectedPages = new Set();
+    renderMilestones(); renderVendorTable(); fillFields(); syncLib(); update();
+    const got = Object.keys(fields).length;
+    st.className = "status " + (got >= 5 ? "ok" : "bad");
+    st.textContent = `${file.name}: ${pdfDoc.numPages} pages, ${got} field${got === 1 ? "" : "s"} found.` + (SRC.society === "filename" ? " Society name came from the filename; check its spelling." : "");
+    $("#dropMsg").textContent = file.name + " · click to replace";
+    refreshAiBtn();
+    renderThumbs();
+  } catch (e) {
+    console.error(e);
+    st.className = "status bad"; st.textContent = "This file couldn't be read as a PDF. Export the design again as PDF and retry.";
+  }
+}
+function pageText(tc) {
+  const rows = [];
+  for (const it of tc.items) {
+    if (!it.str || !it.str.trim()) continue;
+    const y = it.transform[5], x = it.transform[4];
+    let row = rows.find((r) => Math.abs(r.y - y) < 2.5);
+    if (!row) rows.push((row = { y, items: [] }));
+    row.items.push({ x, s: it.str, w: it.width });
+  }
+  rows.sort((a, b) => b.y - a.y);
+  return rows.map((r) => { r.items.sort((a, b) => a.x - b.x); let out = "", end = null; for (const it of r.items) { if (end !== null) out += it.x - end > 6 ? "   " : " "; out += it.s; end = it.x + it.w; } return out; }).join("\n");
+}
+async function renderPage(n, width) {
+  const p = await pdfDoc.getPage(n);
+  const v0 = p.getViewport({ scale: 1 });
+  const vp = p.getViewport({ scale: width / v0.width });
+  const c = document.createElement("canvas");
+  c.width = Math.round(vp.width); c.height = Math.round(vp.height);
+  const ctx = c.getContext("2d"); ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, c.width, c.height);
+  await p.render({ canvasContext: ctx, viewport: vp }).promise;
+  return c;
+}
+async function renderThumbs() {
+  const box = $("#thumbs"); box.innerHTML = ""; $("#thumbsEmpty").hidden = true;
+  for (let i = 1; i <= pdfDoc.numPages; i++) {
+    const t = document.createElement("label");
+    t.className = "thumb";
+    t.innerHTML = `<span class="row" style="justify-content:space-between"><span>Page ${i}</span><input type="checkbox" id="pg_${i}" aria-label="Use page ${i} in the deck"></span>`;
+    t.title = "Add page " + i + " to the deck";
+    box.appendChild(t);
+    const cb = t.querySelector("input");
+    cb.addEventListener("change", () => { cb.checked ? selectedPages.add(i) : selectedPages.delete(i); t.classList.toggle("on", cb.checked); update(); });
+    renderPage(i, 220).then((c) => t.insertBefore(c, t.firstChild)).catch(() => { });
+  }
+}
+
+/* ───────── generation ───────── */
+const cache = {};
+async function asset(p, type = "arraybuffer") {
+  const key = p + type;
+  // Office templates ship as base64 text (the host serves no .docx/.xlsx); decode them here.
+  const b64 = /\.(docx|xlsx)$/.test(p);
+  if (!cache[key]) cache[key] = fetch(b64 ? p + ".b64.txt" : p).then(async (r) => {
+    if (!r.ok) throw new Error(`Template ${p} is missing (${r.status}).`);
+    if (type === "json") return r.json();
+    if (!b64) return r.arrayBuffer();
+    const bin = atob((await r.text()).trim()), u = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
+    return u.buffer;
+  });
+  return cache[key].then((v) => (v instanceof ArrayBuffer ? v.slice(0) : v));
+}
+const toDataUrl = (buf, mime) => new Promise((res) => { const fr = new FileReader(); fr.onload = () => res(fr.result); fr.readAsDataURL(new Blob([buf], { type: mime })); });
+const nm = () => E.safeName(S.society);
+const DOCS = [
+  { id: "proposal", desc: "Branded techno-commercial offer", label: "Techno-commercial proposal", ext: "docx", file: () => `TC_Proposal_${nm()}.docx`, dir: "01_Proposal" },
+  { id: "deck", desc: "Society pitch with live charts", label: "Society pitch deck", ext: "pptx", file: () => `${nm()}_Society_Deck.pptx`, dir: "02_Decks" },
+  { id: "comparison", label: "Vendor comparison deck", ext: "pptx", file: () => `${nm()}_Vendor_Comparison.pptx`, dir: "02_Decks",
+    avail: () => competitors().length > 0, desc: () => { const n = competitors().length; return n ? `SolarSquare vs ${n} quote${n > 1 ? "s" : ""}, 100-pt rubric` : "Add a competitor in step 7"; } },
+  { id: "loanDeck", desc: "Design + EMI, amortization, loan vs CAPEX/ZIP", label: "Loan plan deck", ext: "pptx", file: () => `${nm()}_Loan_Plan.pptx`, dir: "02_Decks" },
+  { id: "opexDeck", desc: "Zero-investment plan vs CAPEX, ZIP, loan", label: "OPEX plan deck", ext: "pptx", file: () => `${nm()}_OPEX_Plan.pptx`, dir: "02_Decks" },
+  { id: "roi", desc: "SolarEdge & String, 25-yr XIRR", label: "ROI calculations", ext: "xlsx", file: () => `${nm()}_ROI_Calculations.xlsx`, dir: "03_Financials" },
+  { id: "capex", desc: "Upfront vs 10% down + EMI", label: "CAPEX vs ZIP model", ext: "xlsx", file: () => `${nm()}_CAPEX_vs_ZIP.xlsx`, dir: "03_Financials" },
+  { id: "loan", desc: "Reducing-balance EMI schedule", label: "Loan & amortization", ext: "xlsx", file: () => `${nm()}_Loan_Amortization.xlsx`, dir: "03_Financials" },
+  { id: "po", desc: "Customer letterhead draft", label: "Purchase order", ext: "docx", file: () => `Purchase_Order_${nm()}.docx`, dir: "04_Purchase_Order" },
+  { id: "mom", desc: "WhatsApp-ready minutes", label: "Minutes of meeting", ext: "txt", file: () => `${nm()}_MoM.txt`, dir: "05_MoM" },
+];
+const avail = (d) => !d || !d.avail || d.avail();
+const HIGHRISE = [["hr_omkar", "Omkar Altamonte", "G+52"], ["hr_puranic", "Puranic City", "G+38"], ["hr_runwal", "Runwal Greens", "G+40"]];
+async function deckImgs(keys) {
+  const man = await asset("assets/deck/manifest.json", "json"), img = {};
+  await Promise.all(Object.entries(man).filter(([k]) => keys.has(k)).map(async ([k, [w, h]]) => {
+    const ext = k.startsWith("logo") ? "png" : "jpg";
+    img[k] = { data: await toDataUrl(await asset(`assets/deck/${k}.${ext}`), ext === "png" ? "image/png" : "image/jpeg"), w, h };
+  }));
+  return img;
+}
+let designCache = { key: null, imgs: [] };
+async function designImgs() {
+  const pages = [...selectedPages].sort((a, b) => a - b), key = (pdfFile ? pdfFile.name : "") + "|" + pages.join(",");
+  if (designCache.key === key) return designCache.imgs;
+  const out = [];
+  for (const p of pages) { const c = await renderPage(p, 1800); out.push({ data: c.toDataURL("image/jpeg", 0.9), w: c.width, h: c.height, page: p }); }
+  designCache = { key, imgs: out };
+  return out;
+}
+async function build(id) {
+  const JSZip = await lib("JSZip");
+  const R2 = E.compute(S);
+  if (id === "proposal") {
+    const r = await E.fillDocx(JSZip, await asset("assets/proposal_template.docx"), E.proposalMap(S, R2));
+    return r.zip.generateAsync({ type: "blob", compression: "DEFLATE" });
+  }
+  if (id === "po") {
+    const r = await E.fillDocx(JSZip, await asset("assets/po_template.docx"), E.poMap(S, R2).map);
+    return r.zip.generateAsync({ type: "blob", compression: "DEFLATE" });
+  }
+  if (id === "roi") { const x = await E.patchXlsx(JSZip, await asset("assets/roi_template.xlsx"), E.roiPatch(S, R2)); return x.zip.generateAsync({ type: "blob", compression: "DEFLATE" }); }
+  if (id === "capex") { const x = await E.patchXlsx(JSZip, await asset("assets/capex_zip_template.xlsx"), E.czPatch(S, R2)); return x.zip.generateAsync({ type: "blob", compression: "DEFLATE" }); }
+  if (id === "loan") {
+    const ExcelJS = await lib("ExcelJS");
+    const wb = await E.buildLoanXlsx(ExcelJS, S, R2);
+    return new Blob([await wb.xlsx.writeBuffer()]);
+  }
+  if (id === "mom") return new Blob([momOverride || E.buildMoM(S, R2)], { type: "text/plain" });
+  if (id === "comparison" || id === "loanDeck" || id === "opexDeck") {
+    const Pptx = await lib("PptxGenJS"), img = await deckImgs(new Set(["logo", "logo_white"]));
+    const fn = id === "comparison" ? window.buildComparisonDeck : id === "loanDeck" ? window.buildLoanDeck : window.buildOpexDeck;
+    const pptx = fn(Pptx, S, R2, { img, design: id === "comparison" ? [] : await designImgs() });
+    return pptx.write({ outputType: "blob" });
+  }
+  if (id === "deck") {
+    const Pptx = await lib("PptxGenJS");
+    const img = await deckImgs(new Set(["logo", "logo_white", ...brandSel]));
+    const design = await designImgs();
+    const L = S.library || {}, videos = {};
+    const medMan = await asset("assets/media/manifest.json", "json");
+    const durl = async (p, mime) => toDataUrl(await asset(p), mime);
+    if (L.sve) videos.sve = { data: (await durl("assets/media/string_vs_solaredge.mp4", "video/mp4")).replace(/^data:/, ""), cover: await durl("assets/media/sve_poster.png", "image/png"), w: 1200, h: 676 };
+    if (L.mahi) videos.mahi = { data: (await durl("assets/media/solar_school_mahicool.mp4", "video/mp4")).replace(/^data:/, ""), cover: await durl("assets/media/mahi_poster.png", "image/png"), w: 576, h: 1024 };
+    const sops = L.sops ? await Promise.all(["sop_drill", "sop_clean", "sop_anchor"].map(async (k) => ({ data: await durl(`assets/media/${k}.jpg`, "image/jpeg"), w: medMan[k][0], h: medMan[k][1] }))) : null;
+    const pm = await asset("assets/pitch/manifest.json", "json");
+    const pitch = await Promise.all(E.PITCH.filter(([k]) => pitchSel.has(k)).map(async ([k]) => ({ data: await durl(`assets/pitch/${k}.jpg`, "image/jpeg"), w: pm[k][0], h: pm[k][1] })));
+    const map = L.map ? { data: await durl("assets/collateral/SolarSquare_CHS_Installations_MMR.png", "image/png"), w: 588, h: 625 } : null;
+    const highrise = L.highrise ? await Promise.all(HIGHRISE.map(async ([k, title, sub]) => ({ data: await durl(`assets/media/${k}.jpg`, "image/jpeg"), w: medMan[k][0], h: medMan[k][1], title, sub }))) : null;
+    const pptx = window.buildDeck(Pptx, S, R2, { img, design, videos, sops, pitch, map, highrise }, { brand: [...brandSel] });
+    return pptx.write({ outputType: "blob" });
+  }
+}
+let downloads = null;
+const inViewer = !!window.claude;
+const dlReady = (async () => { try { downloads = window.claude ? await window.claude.use("downloads") : null; } catch (e) { downloads = null; } })();
+const SAVE_MSG = {
+  declined: "Save cancelled.",
+  rate_limited: "A save prompt is already open. Finish it, then click Save again.",
+  rejected_extension: "This file type can't be saved here.",
+  extension_not_enabled: "Saving this file type is switched off in this view.",
+  too_large: "This file is too large to save here.",
+};
+async function save(filename, blob) {
+  await dlReady;
+  if (downloads) {
+    try { await downloads.save({ filename, data: blob }); return "saved"; }
+    catch (e) {
+      if (e && e.code === "declined") return "declined";
+      throw new Error(SAVE_MSG[e && e.code] || "This view can't save files. Open the app link in a browser while signed in to Claude, then try again.");
+    }
+  }
+  if (inViewer) throw new Error("This view can't save files. Open the app link in a browser while signed in to Claude, then try again.");
+  const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = filename; document.body.appendChild(a); a.click();
+  setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 4000);
+  return "saved";
+}
+function setGen(msg, cls) { const s = $("#genStatus"); s.textContent = msg; s.className = "status" + (cls ? " " + cls : ""); }
+let pack = null; // { sig, files: {id: blob}, zip, when }
+const packSig = () => JSON.stringify([{ ...S, mail: null }, [...brandSel].sort(), [...pitchSel].sort(), [...selectedPages].sort(), momOverride, pdfFile && pdfFile.name]);
+function renderDocList() {
+  $("#docList").innerHTML = DOCS.map((d) => `<div class="doc" data-row="${d.id}"><span class="b ${d.ext}">${d.ext.toUpperCase()}</span><div><div class="nm">${d.label}</div><div class="ds">${typeof d.desc === "function" ? d.desc() : d.desc}</div></div><button class="btn" type="button" data-doc="${d.id}" aria-label="Save ${d.label}" title="Save ${d.label}"><svg class="i"><use href="#i-dl"/></svg></button></div>`).join("");
+  $$("#docList button").forEach((b) => b.addEventListener("click", async () => {
+    const d = DOCS.find((x) => x.id === b.dataset.doc);
+    b.disabled = true;
+    try {
+      if (!avail(d)) { setGen("Add a competitor in step 7 first.", "bad"); return; }
+      let blob = pack && pack.sig === packSig() ? pack.files[d.id] : null;
+      if (!blob) { setGen(`Building ${d.label.toLowerCase()}…`); blob = await build(d.id); }
+      const r = await save(d.file(), blob);
+      setGen(r === "saved" ? `${d.file()} saved.` : "Save cancelled.", r === "saved" ? "ok" : "");
+    } catch (e) { console.error(e); setGen(e.message || "Something went wrong with this file.", "bad"); }
+    finally { b.disabled = false; update(); }
+  }));
+}
+function markPack() {
+  const r = $("#readyOut");
+  if (!pack) { r.hidden = true; $$("#docList .doc").forEach((x) => x.classList.remove("built")); return; }
+  const fresh = pack.sig === packSig();
+  r.hidden = false; r.classList.toggle("stale", !fresh); $("#readyOut .tick").textContent = fresh ? "✓" : "!";
+  $("#readyTitle").textContent = fresh ? `Pack ready: ${S.society}` : "Inputs changed since this pack was built";
+  const mb = (pack.zip.size / 1048576).toFixed(1);
+  $("#readySub").textContent = fresh ? `${Object.keys(pack.files).length} documents${pack.extras.length ? " + " + pack.extras.join(", ") : ""}${pdfFile ? " + design PDF" : ""} · ${mb} MB · built ${pack.when}.` : "Click Generate the pack again so the files match.";
+  renderMailPack();
+  $("#btnSaveZip").disabled = !fresh;
+  $$("#docList .doc").forEach((x) => x.classList.toggle("built", fresh && !!pack.files[x.dataset.row]));
+}
+$("#btnAll").addEventListener("click", async () => {
+  const btn = $("#btnAll"); btn.disabled = true;
+  try {
+    const JSZip = await lib("JSZip");
+    const sig = packSig(), files = {};
+    const zip = new JSZip(), root = zip.folder(`${nm()}_SolarSquare_Pack`);
+    const todo = DOCS.filter(avail);
+    for (const [i, d] of todo.entries()) { setGen(`Building ${d.label.toLowerCase()}… (${i + 1}/${todo.length})`); files[d.id] = await build(d.id); root.folder(d.dir).file(d.file(), files[d.id]); }
+    if (pdfFile) root.folder("00_Design").file(pdfFile.name, pdfFile.buf.slice(0));
+    const L = S.library || {}, extras = [];
+    const proof = root.folder("06_Why_SolarSquare");
+    if (L.sve) { setGen("Adding the explainer video…"); proof.file(E.VIDEOS.sve[0], await asset("assets/media/string_vs_solaredge.mp4")); extras.push("explainer video"); }
+    if (L.mahi) { proof.file(E.VIDEOS.mahi[0], await asset("assets/media/solar_school_mahicool.mp4")); extras.push("brand film"); }
+    if (L.sops) { for (const [f] of E.SOPS) proof.file(f, await asset("assets/media/" + f)); extras.push("3 install SOPs"); }
+    if (L.map) { proof.file("SolarSquare_CHS_Installations_MMR.png", await asset("assets/collateral/SolarSquare_CHS_Installations_MMR.png")); extras.push("installations map"); }
+    if (L.highrise) { setGen("Adding the high-rise structures PDF…"); proof.file("SolarSquare_HighRise_Structures.pdf", await asset("assets/collateral/SolarSquare_HighRise_Structures.pdf")); extras.push("high-rise PDF"); }
+    if (L.overview) { proof.file("SolarSquare_Company_Overview.pdf", await asset("assets/collateral/SolarSquare_Company_Overview.pdf")); extras.push("company overview"); }
+    if (L.pitchPdf) {
+      setGen("Adding the 21 MB pitch deck PDF…");
+      try { proof.file("SolarSquare_CHS_Pitch_Deck.pdf", await asset("assets/collateral/SolarSquare_CHS_Pitch_Deck.pdf")); extras.push("pitch deck PDF"); }
+      catch (e) { extras.push("pitch PDF skipped (only on the public link)"); }
+    }
+    const c = E.compute(S).chosen;
+    root.file("README.txt", [`${S.society} — ${E.fmtCap(S.capacity)} kWp rooftop solar pack`, `Prepared ${E.longDate(E.parseDate(S.proposalDate))} by ${S.sign.name}`, "",
+      `Option in PO / CAPEX vs ZIP / loan: ${S.variant === "se" ? "SolarEdge" : "String"} @ ₹ ${S.variant === "se" ? S.seRate : S.strRate}/Wp + GST, tariff ₹ ${S.tariff}/unit`,
+      `Net investment ${E.rs(c.net)} · Year-1 savings ${E.rs(c.y1Savings)} · payback ${Math.round(c.paybackMonths)} months · 25-yr savings ${E.rs(c.lifetime)}`, "",
+      "Folders: 01 proposal · 02 decks (society pitch, vendor comparison if competitors were added, loan plan, OPEX plan) · 03 Excel workbooks · 04 purchase order · 05 MoM · 06 proof (videos, SOPs, map, brochures)"].join("\n"));
+    setGen("Zipping…");
+    const zblob = await zip.generateAsync({ type: "blob", compression: "DEFLATE" });
+    pack = { sig, files, zip: zblob, extras, when: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) };
+    setGen("");
+    markPack();
+    $("#btnSaveZip").focus();
+  } catch (e) { console.error(e); setGen(e.message || "Something went wrong building the pack.", "bad"); }
+  finally { btn.disabled = false; update(); }
+});
+$("#btnSaveZip").addEventListener("click", async () => {
+  if (!pack) return;
+  try { const r = await save(`${nm()}_SolarSquare_Pack.zip`, pack.zip); setGen(r === "saved" ? "ZIP saved. Check your Downloads folder." : "Save cancelled.", r === "saved" ? "ok" : ""); }
+  catch (e) { setGen(e.message, "bad"); }
+});
+/* ───────── Why SolarSquare toggles + downloads library ───────── */
+const LIB_DEFAULT = () => ({ ...E.defaults().library, pitchPdf: false, overview: false });
+if (!S.library) S.library = LIB_DEFAULT();
+if (!S.mail) S.mail = { to: "", cc: "", subject: "", body: "", edited: false };
+const LIBFILES = [
+  { path: "assets/collateral/SolarSquare_CHS_Pitch_Deck.pdf", name: "CHS pitch deck", desc: "51 slides · 21 MB", ext: "pdf", lib: "pitchPdf" },
+  { path: "assets/collateral/SolarSquare_Company_Overview.pdf", name: "Company overview", desc: "4 pages · 4.3 MB", ext: "pdf", lib: "overview" },
+  { path: "assets/collateral/SolarSquare_HighRise_Structures.pdf", name: "High-rise structures", desc: "17 pages of rooftop photos · 2.2 MB", ext: "pdf", lib: "highrise" },
+  { path: "assets/collateral/SolarSquare_CHS_Installations_MMR.png", name: "CHS installations map (MMR)", desc: "Image · 0.4 MB", ext: "png", lib: "map" },
+  { path: "assets/media/SOP-003_Drilling_into_Roof.pdf", name: "SOP-003 Drilling into the roof", desc: "PDF · 0.6 MB", ext: "pdf", lib: "sops" },
+  { path: "assets/media/SOP-005_Dust_Removal.pdf", name: "SOP-005 Dust removal", desc: "PDF · 0.7 MB", ext: "pdf", lib: "sops" },
+  { path: "assets/media/SOP-004_Chemical_Anchoring.pdf", name: "SOP-004 Chemical anchoring", desc: "PDF · 0.7 MB", ext: "pdf", lib: "sops" },
+  { path: "assets/media/string_vs_solaredge.mp4", name: "String vs SolarEdge video", desc: "1:05 · 5.2 MB", ext: "mp4", lib: "sve" },
+  { path: "assets/media/solar_school_mahicool.mp4", name: "Solar School brand film", desc: "0:20 · 2.2 MB", ext: "mp4", lib: "mahi" },
+];
+function renderLibrary() {
+  $("#dlGrid").innerHTML = LIBFILES.map((f, i) => `<div class="dl"><span class="b ${f.ext}">${f.ext.toUpperCase()}</span><div><div class="nm">${esc(f.name)}</div><div class="ds">${esc(f.desc)}</div>
+    <label class="inc"><input type="checkbox" data-lib="${f.lib}"> Add to ZIP${f.lib === "sops" ? " (all 3 SOPs)" : ""}</label></div>
+    <button class="btn" type="button" data-dl="${i}" aria-label="Download ${esc(f.name)}" title="Download"><svg class="i"><use href="#i-dl"/></svg></button></div>`).join("");
+}
+function syncLib() { $$("[data-lib]").forEach((el) => (el.checked = !!S.library[el.dataset.lib])); }
+document.addEventListener("change", (e) => { const el = e.target.closest("[data-lib]"); if (!el) return; S.library[el.dataset.lib] = el.checked; syncLib(); update(); });
+async function saveAsset(path, filename) {
+  await dlReady;
+  if (!downloads && !inViewer) { const a = document.createElement("a"); a.href = path; a.download = filename; document.body.appendChild(a); a.click(); a.remove(); return "saved"; }
+  const r = await fetch(path);
+  if (!r.ok) throw new Error(r.status === 404 ? `${filename} is only on the public link (too large for this host): ${SITE_URL}` : `Couldn't fetch ${filename} (${r.status}).`);
+  return save(filename, await r.blob());
+}
+$("#dlGrid").addEventListener("click", async (e) => {
+  const b = e.target.closest("[data-dl]"); if (!b) return;
+  const f = LIBFILES[+b.dataset.dl], fn = f.path.split("/").pop(), st = $("#dlStatus");
+  b.disabled = true; st.className = "status"; st.textContent = `Preparing ${fn}…`;
+  try { const r = await saveAsset(f.path, fn); st.className = "status" + (r === "saved" ? " ok" : ""); st.textContent = r === "saved" ? `${fn} downloading. Check your Downloads folder.` : "Save cancelled."; }
+  catch (err) { st.className = "status bad"; st.textContent = err.message; }
+  finally { b.disabled = false; }
+});
+
+/* ───────── email the society ───────── */
+function mailDraft() { return R ? E.buildEmail(S, R) : { subject: "", body: "" }; }
+function renderMailPack() {
+  const el = $("#mailPackState"); if (!el) return;
+  if (pack && pack.sig === packSig()) el.textContent = `Pack ready (${(pack.zip.size / 1048576).toFixed(1)} MB). Click "Save all as ZIP" in the Generate panel if you haven't yet.`;
+  else el.textContent = 'Generate the pack and click "Save all as ZIP" first.';
+}
+function renderMail() {
+  if (!S.library) S.library = LIB_DEFAULT();
+  syncLib();
+  const M = S.mail;
+  if (!M.to && S.po && S.po.email) M.to = S.po.email;
+  if (!M.edited) { const d = mailDraft(); M.subject = d.subject; M.body = d.body; }
+  const fill = (id, v) => { const el = $(id); if (document.activeElement !== el) el.value = v || ""; };
+  fill("#mailTo", M.to); fill("#mailCc", M.cc); fill("#mailSubject", M.subject); fill("#mailBody", M.body);
+  const to = E.parseEmails(M.to), cc = E.parseEmails(M.cc);
+  const chk = $("#mailCheck");
+  chk.textContent = to.bad.length ? `Check these: ${to.bad.join(", ")}` : to.ok.length ? `${to.ok.length} recipient${to.ok.length > 1 ? "s" : ""} ready` : "Tip: the PO's customer email is used if you add one there.";
+  chk.style.color = to.bad.length ? "var(--bad)" : "";
+  $("#mailGmail").href = E.gmailUrl(to.ok, cc.ok, M.subject, M.body);
+  $("#mailOutlook").href = E.outlookUrl(to.ok, cc.ok, M.subject, M.body);
+  renderMailPack();
+}
+$("#mailTo").addEventListener("input", (e) => { S.mail.to = e.target.value; saveDraft(); renderMail(); renderSteps(); });
+$("#mailCc").addEventListener("input", (e) => { S.mail.cc = e.target.value; saveDraft(); renderMail(); });
+$("#mailSubject").addEventListener("input", (e) => { S.mail.subject = e.target.value; S.mail.edited = true; saveDraft(); renderMail(); });
+$("#mailBody").addEventListener("input", (e) => { S.mail.body = e.target.value; S.mail.edited = true; saveDraft(); renderMail(); });
+$("#mailRewrite").addEventListener("click", () => { S.mail.edited = false; renderMail(); $("#mailStatus").textContent = "Rewritten from the current numbers."; $("#mailStatus").className = "status ok"; });
+$("#mailCopy").addEventListener("click", async () => {
+  const t = `Subject: ${S.mail.subject}\n\n${S.mail.body}`;
+  try { await navigator.clipboard.writeText(t); $("#mailStatus").textContent = "Copied. Paste it into any email app."; $("#mailStatus").className = "status ok"; }
+  catch (e) { const el = $("#mailBody"); el.focus(); el.select(); $("#mailStatus").textContent = "Text selected. Press Ctrl+C / ⌘C to copy."; }
+});
+
+/* ───────── controls ───────── */
+$$("#variantSeg button").forEach((b) => b.addEventListener("click", () => { S.variant = b.dataset.v; fillFields(); update(); }));
+function resetTo(fresh) { const sign = S.sign; S = fresh; S.library = LIB_DEFAULT(); S.sign = sign; Object.keys(SRC).forEach((k) => delete SRC[k]); momOverride = null; renderMilestones(); renderVendorTable(); fillFields(); syncLib(); update(); vStatus(""); }
+$("#btnBlank").addEventListener("click", () => resetTo(BLANK()));
+$("#btnExample").addEventListener("click", () => resetTo(EXAMPLE()));
+
+/* ───────── share bar ───────── */
+const shareUrl = onPages ? location.origin + location.pathname : SITE_URL;
+$("#shareTxt").innerHTML = onPages ? "<b>Share this app:</b> anyone with this link can build and download packs. No sign-in, nothing to install."
+  : "<b>Sharing with a colleague?</b> Send the free public link. Downloads work there for everyone, no sign-in needed.";
+if (!onPages) { $("#shareOpen").hidden = false; $("#shareOpen").href = SITE_URL; }
+$("#shareCopy").addEventListener("click", async () => {
+  try { await navigator.clipboard.writeText(shareUrl); $("#shareCopy").textContent = "Link copied"; }
+  catch (e) { prompt("Copy this link:", shareUrl); }
+  setTimeout(() => ($("#shareCopy").textContent = "Copy link"), 2500);
+});
+
+renderFields(); renderMilestones(); renderChips(); renderPitch(); renderLibrary(); renderVendorTable(); renderDocList(); fillFields(); syncLib(); update();
+Promise.all(["JSZip", "Chart"].map(lib)).then(() => { $("#libState").textContent = onPages ? "Ready. Free hosting on GitHub Pages; every file is built in your browser." : inViewer ? "Ready. Hosted on claude.ai; files are built in your browser." : "Ready. Every file is built in your browser."; drawCharts(); })
+  .catch((e) => { $("#libState").textContent = "Tools didn't load. Reload the page."; setGen(e.message, "bad"); });
+</script>
+</body>
+</html>

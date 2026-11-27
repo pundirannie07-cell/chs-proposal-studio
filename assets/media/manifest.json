@@ -1,0 +1,46 @@
+{
+ "SOP-003_Drilling_into_Roof_cover": [
+  373,
+  527
+ ],
+ "sop_drill": [
+  800,
+  600
+ ],
+ "SOP-005_Dust_Removal_cover": [
+  373,
+  527
+ ],
+ "sve_poster": [
+  1200,
+  676
+ ],
+ "sop_anchor": [
+  800,
+  600
+ ],
+ "sop_clean": [
+  800,
+  600
+ ],
+ "mahi_poster": [
+  576,
+  1024
+ ],
+ "SOP-004_Chemical_Anchoring_cover": [
+  373,
+  527
+ ],
+ "hr_omkar": [
+  900,
+  675
+ ],
+ "hr_puranic": [
+  900,
+  675
+ ],
+ "hr_runwal": [
+  900,
+  675
+ ]
+}
