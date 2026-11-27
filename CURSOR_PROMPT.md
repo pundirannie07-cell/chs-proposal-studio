@@ -95,6 +95,17 @@ E.PMSG_URL) and a live HTML preview of the loan deck's cover, at-a-glance and su
 - Inside claude.ai the page uses `window.claude.use("downloads")`; keep both paths. Never require a login.
 - Keep every generated file under ~50 MB; the pack ZIP is ~25 MB with videos.
 
+## 4b. Skills in this repo (.claude/skills, declared in .claude/settings.json)
+- ui-ux-pro-max: the locked design system is design-system/chs-proposal-studio/MASTER.md. Read it before any UI change.
+- docx / xlsx / pptx / pdf: every generated file must pass before shipping:
+  python .claude/skills/pptx/scripts/office/validate.py <deck>.pptx   (also for .docx with the docx skill's validate.py)
+  python .claude/skills/xlsx/scripts/recalc.py <book>.xlsx             (status success, 0 errors)
+  then render to images (soffice --convert-to pdf, pdftoppm) and look at every generated page/slide.
+  Office files leave the app without ZIP folder entries (build() rewrites them); keep it that way.
+- webapp-testing: npm run serve, then APP_URL=http://127.0.0.1:8080/ npm run qa:click (8 steps x 375/768/1024/1440, dark +
+  light, overflow, console errors, one interaction per step, full pack) and npm run qa:axe (WCAG 2.2 AA audit).
+- superpowers verification-before-completion: no "done" without fresh output from the checks above.
+
 ## 5. Style and quality bar (SolarSquare blue design system)
 - Deep SolarSquare blue by default (theme toggle: dark blue, light, auto; stored in localStorage "ps.theme2"). All colours
   are CSS tokens on :root with light overrides under :root[data-theme="light"] and the auto media query; reuse tokens.
@@ -108,7 +119,9 @@ E.PMSG_URL) and a live HTML preview of the loan deck's cover, at-a-glance and su
   serif title, live "Net after subsidy"). Keep everything else quiet: glass cards, hairline borders.
 - The SolarSquare logo stays in the header (logo_white.png on dark, logo.png on light). Documents keep the SolarSquare
   brand (blue #131CA2, cyan #1ABDFC, Poppins in decks); the UI theme never changes the generated files.
-- Mobile: no horizontal page scroll at 390 px; tables scroll inside their own box. Respect prefers-reduced-motion.
+- Mobile: no horizontal page scroll at 375 px; tables scroll inside their own box. Respect prefers-reduced-motion.
+- Type scale 12/13/14/15/16/18 px for UI text (nothing under 12 px except file badges); spacing 4/8/16/24/32/48/64;
+  targets >= 24 px on desktop and >= 44 px on touch (pointer: coarse). Text contrast >= 4.5:1 in both themes (axe).
 - Accessibility: every input has a label or aria-label; buttons are <button>; focus rings stay visible.
 - Copy: short, plain, benefit-led sentences for a society committee. No jargon in user-facing text.
 - Keep the credit line "CHS Proposal Studio · An Ananya Pundir app" in the footer.

@@ -25,6 +25,9 @@ Upload a society's SolarSquare design PDF, add the ₹/Wp rates and the tariff, 
 - **Loans on fixed terms.** 3, 4 and 5-year loans at 20% down, 1% fee + GST, 0.3% stamp duty and the table rate (no bank-loan inputs).
 - **Eight clear steps**, one at a time, with pack presets, save/open project files, a "What if" simulator and light/dark themes.
 
+## Quality checks
+Every release is checked with the skills in `.claude/skills`: decks and Word files pass the Office schema validator, workbooks recalculate with zero formula errors, every page is rendered and reviewed, and the app is clicked through at 375 / 768 / 1024 / 1440 px in both themes with an axe accessibility audit. The design system is in `design-system/chs-proposal-studio/MASTER.md`.
+
 ## Change it with Cursor
 Open `CURSOR_PROMPT.md`, copy the prompt into Cursor's Agent chat and add your change request.
 

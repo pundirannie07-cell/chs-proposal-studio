@@ -436,7 +436,7 @@
         { x: 8.95, y: 1.65, w: 3.7, h: 2.2, fontFace: F, margin: 0, valign: "top" });
       sl.addShape(pptx.ShapeType.roundRect, { x: 8.7, y: 4.15, w: 4.15, h: 2.45, rectRadius: 0.08, fill: { color: C.white }, line: { color: C.line, width: 0.75 } });
       sl.addText([{ text: "ATTACHED FOR REFERENCE\n", options: { color: C.muted, bold: true, fontSize: 9, charSpacing: 1 } },
-        { text: "• Techno-commercial proposal (.docx)\n• ROI, CAPEX vs ZIP and loan workbooks\n• Draft purchase order\n• Installation SOPs: drilling, dust removal, chemical anchoring\n• Explainer videos", options: { color: C.ink, fontSize: 11 } }],
+        { text: "• Techno-commercial proposal (.docx)\n• ROI and CAPEX vs ZIP workbooks\n• Loan proposal deck: 3, 4 and 5-year EMIs\n• Draft purchase order\n• Installation SOPs: drilling, dust removal, chemical anchoring\n• Explainer videos", options: { color: C.ink, fontSize: 11 } }],
         { x: 8.95, y: 4.3, w: 3.7, h: 2.2, fontFace: F, margin: 0, valign: "top" });
     }
     return pptx;

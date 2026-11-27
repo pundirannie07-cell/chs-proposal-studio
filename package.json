@@ -1,16 +1,19 @@
 {
   "name": "chs-proposal-studio",
-  "version": "6.0.0",
+  "version": "9.0.0",
   "private": true,
   "description": "SolarSquare housing-society proposal pack generator: static, runs in the browser",
   "scripts": {
     "serve": "python3 -m http.server 8080",
     "decks": "node tools/run_decks.js out",
-    "pack": "node tools/run_test.js out"
+    "pack": "node tools/run_test.js out",
+    "qa:click": "node tools/qa_clickthrough.js",
+    "qa:axe": "node tools/qa_axe.js"
   },
   "devDependencies": {
     "exceljs": "4.4.0",
     "jszip": "3.10.1",
-    "pptxgenjs": "3.12.0"
+    "pptxgenjs": "3.12.0",
+    "axe-core": "4.10.2"
   }
 }

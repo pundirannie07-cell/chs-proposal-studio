@@ -475,6 +475,8 @@
     const c = R.chosen, v = R.v === "se" ? "SolarEdge (optimiser) option" : "String inverter option";
     const lib = s.library || {};
     const extras = [];
+    if (lib.usp) extras.push("our USP document for housing societies");
+    if (lib.letter) extras.push("a reference letter from Silver Crest CHS, Kamothe (135 kW)");
     if (lib.sve) extras.push(E.VIDEOS.sve[1]);
     if (lib.mahi) extras.push(E.VIDEOS.mahi[1]);
     if (lib.sops) extras.push("our installation SOPs: drilling, dust removal and chemical anchoring");
@@ -490,12 +492,13 @@
       `• Payback: about ${Math.round(c.paybackMonths)} months; 25-year savings: about ${E.rs(c.lifetime)}`, "",
       "Attached in the ZIP:",
       "1. Techno-commercial proposal",
-      "2. Society presentation",
-      "3. ROI calculations, CAPEX vs ZIP plan and bank-loan schedule",
-      "4. Draft purchase order",
+      "2. Society presentation and the loan proposal deck (3, 4 and 5-year EMI options)",
+      `3. ROI calculations and the CAPEX vs ZIP plan${s.both ? ", for SolarEdge and for String" : ""}`,
+      `4. Draft purchase order${s.both ? "s for both options" : ""}`,
       "5. Minutes of our meeting",
     ];
     if (extras.length) L.push(`6. Why SolarSquare: ${extras.join("; ")}`);
+    L.push("", `PM Surya Ghar subsidy: SolarSquare files and tracks the society's application on ${E.PMSG_URL}${s.sub && s.sub.stage ? ` (status today: ${E.subsidyCells(s)[0].replace(/^\d+\. /, "").toLowerCase()}${s.sub.appNo ? ", application " + s.sub.appNo : ""})` : ""}.`);
     L.push("", "Next step: once the committee approves the design, we lock the price with the purchase order and start the engineering visit. We would be glad to present to the full committee or AGM.", "",
       "Warm regards,", s.sign.name, s.sign.designation, `SolarSquare Energy | ${s.sign.phone} | ${s.sign.email}`);
     return { subject, body: L.join("\n") };
