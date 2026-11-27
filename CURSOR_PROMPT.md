@@ -15,7 +15,6 @@ Generated files (all built in the browser, nothing is uploaded):
   01_Proposal/TC_Proposal_<Society>.docx          techno-commercial proposal (DOCX template + {{PLACEHOLDERS}})
   02_Decks/<Society>_Society_Deck.pptx            pitch deck: snapshot, design pages, pitch slides, map, high-rise,
                                                   SolarEdge vs String, CAPEX, ZIP, loan, milestones, warranty, videos, SOPs
-  02_Decks/<Society>_Vendor_Comparison.pptx       13 slides, SolarSquare vs up to 3 competitor quotes (100-point rubric)
   02_Decks/<Society>_Loan_Plan.pptx               8 slides: design, loan structure, EMI vs savings, year by year, loan vs CAPEX/ZIP
   02_Decks/<Society>_OPEX_Plan.pptx               8 slides: zero-investment ₹/unit plan vs CAPEX, ZIP and loan
   03_Financials/<Society>_ROI_Calculations.xlsx   SolarEdge + String, 25-yr cash flows, XIRR (template patched, formulas kept)
@@ -24,20 +23,29 @@ Generated files (all built in the browser, nothing is uploaded):
   04_Purchase_Order/Purchase_Order_<Society>.docx PO on the customer's letterhead; milestones 15/15/30/30/5/5
   05_MoM/<Society>_MoM.txt                        WhatsApp-ready 8-point minutes
   06_Why_SolarSquare/                             videos, 3 installation SOP PDFs, MMR map, high-rise PDF, brochures
-Plus: a downloads library (brochures, SOPs, videos), a pre-filled Gmail/Outlook email to the committee, live KPI rail
-with 4 charts (payback, CAPEX vs ZIP, loan EMI, all four payment options).
+  07_Vendor_Comparison/<Society>_Vendor_Comparison.pptx  13 slides, SolarSquare vs up to 3 competitor quotes (100-point rubric)
+  07_Vendor_Comparison/<Society>_Vendor_Comparison.xlsx  live-formula analysis: Summary, Scoring, Quote terms (dropdowns),
+                                                  Pricing, Red flags & questions, Method
+Plus: drop competitor quotes (PDF/DOCX/TXT or pasted text) and they are read into the comparison template
+(E.extractQuote; optional "Fill the gaps with Claude" inside claude.ai), a downloads library, a pre-filled Gmail/Outlook
+email, save/open project as .json, pack presets with per-document on/off, light/dark/auto theme, a "What if" tariff/rate
+simulator, and a live KPI rail with 4 charts (payback, CAPEX vs ZIP, loan EMI, all four payment options).
 
 ## 2. Architecture (no server, no build step)
 - Hosting: GitHub Pages serves the `gh-pages` branch root as-is (`.nojekyll`). Push = deploy (about 1 minute).
-- `index.html`   UI + controller (vanilla JS, one <script>). Sections, in order: design, project, rates, finance (+ OPEX),
-                 po, minutes, compare, library (proof), slides (deck), downloads, signoff, email. Right rail = KPIs, charts,
-                 Generate panel. State lives in `S` (saved to localStorage "ps.draft"; sign-off in "ps.sign";
-                 brand/pitch slide picks in "ps.brand"/"ps.pitch").
+- `index.html`   UI + controller (vanilla JS, one <script>). Layout: top bar · step sidebar · ONE step panel at a time ·
+                 summary rail. PANELS (7 steps, URL #step-<id>): project (design+project), money (rates+finance+OPEX),
+                 compare, deck (slides+proof), docs (po+minutes), media (downloads library), send (signoff+email).
+                 Rail = KPIs, Generate (presets, per-document checkboxes), chart tabs, What-if sliders.
+                 State lives in `S` (localStorage "ps.draft"); sign-off "ps.sign"; slide picks "ps.brand"/"ps.pitch";
+                 excluded documents "ps.docsOff"; theme "ps.theme". Helpers: go(panel), toast(msg), animNum(), save().
 - `engine.js`    UMD module `Engine` (also `require`-able in Node). Pure functions, no DOM:
                  extractDesign (PDF text -> fields), roi/roiSheet (exact port of the ROI Excel), capexZip/cxSheet,
                  loan (reducing balance), loan25, opex/opexFor, xirr (365-day), compute(S) -> R, proposalMap, poMap,
                  buildMoM, buildEmail, gmailUrl/outlookUrl, fillDocx, patchXlsx/patchSheetXml, roiPatch, czPatch,
-                 buildLoanXlsx, RUBRIC, VENDOR_FIELDS, scoreVendor, solarSquareVendor, EXAMPLE_VENDORS, PITCH, defaults.
+                 buildLoanXlsx, RUBRIC, VENDOR_FIELDS, SCORE_RULES (one table that drives scoreRule, ruleText and
+                 ruleFormula, so the app and the Excel can never disagree), scoreVendor, extractQuote,
+                 buildComparisonXlsx, solarSquareVendor, EXAMPLE_VENDORS, PITCH, defaults.
 - `deck.js`      PptxGenJS builders: buildDeck (main), buildComparisonDeck, buildLoanDeck, buildOpexDeck, and a shared
                  `kit()` (frame, tile, cover, table, designSlides, contact). 13.33 x 7.5 in, font Poppins.
 - `lib/`         pinned local copies: JSZip 3.10.1, PptxGenJS 3.12.0, ExcelJS 4.4.0, pdf.js 3.11.174, Chart.js 4.4.1
@@ -83,6 +91,8 @@ with 4 charts (payback, CAPEX vs ZIP, loan EMI, all four payment options).
   npm run decks          # writes out/Main_Deck, Comparison, Loan_Plan, Opex_Plan .pptx
   npm run pack           # writes the full pack for the example project to out/
   npm run serve          # open http://localhost:8080, click "Generate the pack", "Save all as ZIP"
+- After changing SCORE_RULES or buildComparisonXlsx, recalculate the workbook in LibreOffice
+  (`soffice --headless --convert-to xlsx --outdir rc out/*Comparison*.xlsx`) and check the totals equal E.scoreVendor.
 - Open every .pptx in PowerPoint or LibreOffice (`soffice --headless --convert-to pdf out/*.pptx`). A chart series
   whose length differs from its labels makes the whole file unreadable: keep series lengths equal.
 - Browser console must show no errors; check light and dark mode and a 390 px wide window.
@@ -92,8 +102,8 @@ with 4 charts (payback, CAPEX vs ZIP, loan EMI, all four payment options).
   The site updates at https://pundirannie07-cell.github.io/chs-proposal-studio/ in about a minute.
 
 ## 8. Backlog (pick from here when asked "what next")
-1. Import a competitor quote (PDF/DOCX): extract text with pdf.js/JSZip, map it to VENDOR_FIELDS, let the user confirm.
-2. Export/import a project as a .json file so colleagues can hand over a society without re-typing.
+1. Scanned (image-only) quote PDFs: add OCR (e.g. Tesseract.js, lazy-loaded) before E.extractQuote.
+2. Add more regex patterns to E.extractQuote as you meet new quote formats; add each sample to a test file.
 3. One-click "Share pack": upload the ZIP to the user's own Google Drive with Google Identity Services and copy the link.
 4. Society-specific competitor history: remember previous quotes per vendor name in localStorage.
 5. Installable PWA (manifest + service worker caching lib/ and assets/) for site visits with poor signal.

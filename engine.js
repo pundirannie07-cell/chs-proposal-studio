@@ -831,29 +831,63 @@
     ["postWarranty", "Post-warranty AMC plan", "value", "sel", ["", "Offered with pricing", "On request", "Not mentioned"]],
     ["discount", "Society / bulk pricing", "value", "sel", ["", "Explicit discount", "Negotiable", "None"]],
   ];
-  const sel3 = (v, opts) => { if (!v) return 0; const i = opts.indexOf(v); return i === 1 ? 5 : i === 2 ? 3 : i === 3 ? 1 : 0; };
   const optsOf = (k) => E.VENDOR_FIELDS.find((f) => f[0] === k)[4];
+  // One rules table drives the app's scores, the Excel formulas and the "how it's scored" text.
+  const SEL = (k, w) => ({ k, w, kind: "sel" });
+  const BAND = (k, w, hi, mid, lo, dir = 1) => ({ k, w, kind: "band", hi, mid, lo, dir });
+  E.SCORE_RULES = {
+    tech: [SEL("panelTech", .20), SEL("panelTier", .15), SEL("inverterTier", .15), SEL("structure", .10), SEL("monitoring", .10), { k: "gen", w: .15, kind: "gen" }, SEL("bos", .15)],
+    price: [{ k: "rate", w: .30, kind: "price" }, SEL("breakdown", .20), { k: "advance", w: .20, kind: "advance" }, SEL("subsidy", .15), SEL("financing", .15)],
+    warranty: [BAND("panelWarranty", .20, 15, 10, 8), BAND("perfY25", .25, 90, 80, 75), BAND("inverterWarranty", .20, 10, 5, 3), BAND("workmanship", .15, 5, 2, 1),
+      BAND("structureWarranty", .10, 15, 10, 5), SEL("genGuarantee", .10)],
+    sla: [BAND("amcYears", .25, 5, 1, 1), BAND("response", .25, 24, 48, 72, -1), BAND("pmVisits", .20, 4, 2, 1), SEL("remote", .15), BAND("cleanings", .15, 12, 4, 1)],
+    vendor: [BAND("years", .25, 10, 3, 2), BAND("mw", .25, 100, 10, 5), SEL("certs", .25), SEL("refs", .25)],
+    exec: [BAND("timeline", .30, 15, 30, 45, -1), SEL("netMetering", .30), SEL("survey", .20), SEL("safety", .20)],
+    value: [{ k: "leak", w: .25, kind: "leak" }, SEL("app", .25), SEL("postWarranty", .25), SEL("discount", .25)],
+  };
+  const numOf = (v, k) => (v[k] === "" || v[k] === undefined || v[k] === null ? null : Number(v[k]));
+  const netWpOf = (rate, ctx) => rate * 1.089 - (ctx.subsidyPerKw || 18000) / 1000;
+  E.scoreRule = (r, v, ctx) => {
+    const x = numOf(v, r.k);
+    if (r.kind === "sel") { const val = v[r.k]; if (!val) return 0; const i = optsOf(r.k).indexOf(val); return i === 1 ? 5 : i === 2 ? 3 : i === 3 ? 1 : 0; }
+    if (r.kind === "band") { if (x === null || isNaN(x)) return 0; return r.dir > 0 ? (x >= r.hi ? 5 : x >= r.mid ? 3 : x >= r.lo ? 2 : 1) : (x <= r.hi ? 5 : x <= r.mid ? 3 : x <= r.lo ? 2 : 1); }
+    if (r.kind === "gen") return x === null ? 0 : x > 2000 ? 1 : x > 1825 ? 2 : v.genBasis === optsOf("genBasis")[1] ? 5 : 3;
+    if (r.kind === "price") { if (x === null) return 0; const n = netWpOf(x, ctx); return n < 38 ? 5 : n <= 45 ? 3 : n <= 50 ? 2 : 1; }
+    if (r.kind === "advance") return x === null ? 0 : x < 30 ? 5 : x <= 50 ? 3 : 1;
+    if (r.kind === "leak") return v.leak === optsOf("leak")[1] ? 5 : v.leak ? 1 : 0;
+    return 0;
+  };
+  const fmtN = (n) => Number(n).toLocaleString("en-IN");
+  E.ruleText = (r) => {
+    if (r.kind === "sel") { const o = optsOf(r.k); return `${o[1]} = 5 · ${o[2]} = 3${o[3] ? ` · ${o[3]} = 1` : ""} · not stated = 0`; }
+    if (r.kind === "band") return r.dir > 0 ? `≥ ${fmtN(r.hi)} = 5 · ≥ ${fmtN(r.mid)} = 3 · ≥ ${fmtN(r.lo)} = 2 · lower = 1 · not stated = 0`
+      : `≤ ${fmtN(r.hi)} = 5 · ≤ ${fmtN(r.mid)} = 3 · ≤ ${fmtN(r.lo)} = 2 · higher = 1 · not stated = 0`;
+    if (r.kind === "gen") return "Above 2,000 = 1 (unrealistic) · above 1,825 = 2 · backed by a design simulation = 5 · estimate = 3 · not stated = 0";
+    if (r.kind === "price") return "Net ₹/Wp after 8.9% GST and subsidy: below 38 = 5 · up to 45 = 3 · up to 50 = 2 · higher = 1 · not stated = 0";
+    if (r.kind === "advance") return "Below 30% = 5 · up to 50% = 3 · higher = 1 · not stated = 0";
+    if (r.kind === "leak") return "Written guarantee = 5 · anything less = 1 · not stated = 0";
+    return "";
+  };
+  // Excel formula for one rule. X = the vendor's cell for this term; ref(k) = that vendor's cell for another term; gst/sub = assumption cells.
+  E.ruleFormula = (r, X, ref, gst, sub) => {
+    const q = (t) => `"${String(t).replace(/"/g, '""')}"`;
+    if (r.kind === "sel") { const o = optsOf(r.k); return `IF(${X}="",0,IF(${X}=${q(o[1])},5,IF(${X}=${q(o[2])},3,${o[3] ? `IF(${X}=${q(o[3])},1,0)` : "0"})))`; }
+    if (r.kind === "band") { const c = r.dir > 0 ? ">=" : "<="; return `IF(${X}="",0,IF(${X}${c}${r.hi},5,IF(${X}${c}${r.mid},3,IF(${X}${c}${r.lo},2,1))))`; }
+    if (r.kind === "gen") return `IF(${X}="",0,IF(${X}>2000,1,IF(${X}>1825,2,IF(${ref("genBasis")}=${q(optsOf("genBasis")[1])},5,3))))`;
+    if (r.kind === "price") { const n = `(${X}*${gst}-${sub}/1000)`; return `IF(${X}="",0,IF(${n}<38,5,IF(${n}<=45,3,IF(${n}<=50,2,1))))`; }
+    if (r.kind === "advance") return `IF(${X}="",0,IF(${X}<30,5,IF(${X}<=50,3,1)))`;
+    if (r.kind === "leak") return `IF(${X}="",0,IF(${X}=${q(optsOf("leak")[1])},5,1))`;
+    return "0";
+  };
   E.scoreVendor = (v, ctx) => {
-    const n = (k) => (v[k] === "" || v[k] === undefined || v[k] === null ? null : Number(v[k]));
-    const S = (k) => sel3(v[k], optsOf(k));
-    const band = (x, hi, mid, lo, dir = 1) => x === null || isNaN(x) ? 0 : dir > 0 ? (x >= hi ? 5 : x >= mid ? 3 : x >= lo ? 2 : 1) : (x <= hi ? 5 : x <= mid ? 3 : x <= lo ? 2 : 1);
-    const gen = n("gen"), genS = gen === null ? 0 : gen > 2000 ? 1 : gen > 1825 ? 2 : (v.genBasis === optsOf("genBasis")[1] ? 5 : 3);
-    const rate = n("rate"), netWp = rate === null ? null : rate * 1.089 - (ctx.subsidyPerKw || 18000) / 1000;
-    const priceS = netWp === null ? 0 : netWp < 38 ? 5 : netWp <= 45 ? 3 : netWp <= 50 ? 2 : 1;
-    const adv = n("advance"), advS = adv === null ? 0 : adv < 30 ? 5 : adv <= 50 ? 3 : 1;
-    const parts = {
-      tech: [[S("panelTech"), .20], [S("panelTier"), .15], [S("inverterTier"), .15], [S("structure"), .10], [S("monitoring"), .10], [genS, .15], [S("bos"), .15]],
-      price: [[priceS, .30], [S("breakdown"), .20], [advS, .20], [S("subsidy"), .15], [S("financing"), .15]],
-      warranty: [[band(n("panelWarranty"), 15, 10, 8), .20], [band(n("perfY25"), 90, 80, 75), .25], [band(n("inverterWarranty"), 10, 5, 3), .20],
-        [band(n("workmanship"), 5, 2, 1), .15], [band(n("structureWarranty"), 15, 10, 5), .10], [S("genGuarantee"), .10]],
-      sla: [[band(n("amcYears"), 5, 1, 1), .25], [band(n("response"), 24, 48, 72, -1), .25], [band(n("pmVisits"), 4, 2, 1), .20], [S("remote"), .15], [band(n("cleanings"), 12, 4, 1), .15]],
-      vendor: [[band(n("years"), 10, 3, 2), .25], [band(n("mw"), 100, 10, 5), .25], [S("certs"), .25], [S("refs"), .25]],
-      exec: [[band(n("timeline"), 15, 30, 45, -1), .30], [S("netMetering"), .30], [S("survey"), .20], [S("safety"), .20]],
-      value: [[v.leak === optsOf("leak")[1] ? 5 : v.leak ? 1 : 0, .25], [S("app"), .25], [S("postWarranty"), .25], [S("discount"), .25]],
-    };
-    const cats = {};
+    const n = (k) => numOf(v, k);
+    const gen = n("gen"), rate = n("rate"), netWp = rate === null ? null : netWpOf(rate, ctx), adv = n("advance");
+    const cats = {}, detail = {};
     let total = 0;
-    for (const [k, , w] of E.RUBRIC) { const c = parts[k].reduce((a, [sc, pw]) => a + sc * pw, 0) / 5 * 100; cats[k] = c; total += c * w; }
+    for (const [k, , w] of E.RUBRIC) {
+      const c = E.SCORE_RULES[k].reduce((a, r) => { const sc = E.scoreRule(r, v, ctx); detail[r.k] = sc; return a + sc * r.w; }, 0) / 5 * 100;
+      cats[k] = c; total += c * w;
+    }
     const flags = [];
     if (gen !== null && gen > 1825) flags.push(`Generation claim of ${gen} kWh/kWp/yr is above 5 kWh/kWp/day: ask for the simulation report`);
     if (adv !== null && adv > 50) flags.push(`${adv}% advance before work starts`);
@@ -863,11 +897,12 @@
     if (!v.structureWarranty) flags.push("No structure warranty stated");
     if (v.netMetering === optsOf("netMetering")[3]) flags.push("No net-metering / DISCOM support");
     if (v.panelTier === optsOf("panelTier")[3]) flags.push("Panels from an unrated manufacturer");
-    const blanks = E.VENDOR_FIELDS.filter(([k]) => k !== "name" && (v[k] === "" || v[k] === undefined)).length;
-    if (blanks > 8) flags.push(`${blanks} terms not stated in the quote`);
-    const verdict = total >= 85 ? "Highly recommended" : total >= 70 ? "Recommended" : total >= 55 ? "Conditional" : total >= 40 ? "Caution" : "Not recommended";
-    return { total, cats, flags, verdict, netWp, post: rate === null ? null : rate * 1.089 * ctx.cap * 1000 };
+    const missing = E.VENDOR_FIELDS.filter(([k]) => k !== "name" && (v[k] === "" || v[k] === undefined)).map((f) => f[1]);
+    if (missing.length > 8) flags.push(`${missing.length} terms not stated in the quote`);
+    const verdict = E.verdictOf(total);
+    return { total, cats, detail, flags, verdict, netWp, missing, post: rate === null ? null : rate * 1.089 * ctx.cap * 1000 };
   };
+  E.verdictOf = (t) => (t >= 85 ? "Highly recommended" : t >= 70 ? "Recommended" : t >= 55 ? "Conditional" : t >= 40 ? "Caution" : "Not recommended");
   // SolarSquare column: only terms written in the SolarSquare PO / proposal / company deck
   E.solarSquareVendor = (s) => ({
     name: "SolarSquare", rate: s.variant === "str" ? s.strRate : s.seRate, panelBrand: "Premier / Navitas DCR 540 Wp",
@@ -900,6 +935,307 @@
     ["p42", "AMC gaps in other quotes"], ["p43", "Real maintenance"], ["p44", "Cleaning that works"], ["p45", "Inspection protocol"], ["p46", "Inspection protocol 1/2"],
     ["p47", "Inspection protocol 2/2"], ["p48", "Non-penetrative safety"], ["p49", "Non-penetrative structure"], ["p50", "Why go solar now"], ["p51", "Subsidy window closing"],
     ["e01", "Company overview"], ["e02", "Recognition & certifications"], ["e03", "Structures vs competitors"], ["e04", "EL testing & inverters"]];
+
+
+  /* ───────────── read a competitor quote (PDF / DOCX / TXT text) into the comparison template ───────────── */
+  const PANEL_BRANDS = ["Canadian Solar", "JA Solar", "Adani", "Waaree", "Vikram", "Premier", "Navitas", "Tata Power Solar", "Tata", "Goldi", "RenewSys", "Rayzon", "Saatvik", "Emmvee",
+    "Jakson", "Jinko", "LONGi", "Trina", "Avaada", "ReNew", "Pahal", "Insolation", "Websol", "Gautam", "Solex", "Loom", "Havells", "Luminous", "UTL", "Microtek"];
+  const TIER1 = /^(canadian solar|ja solar|adani|waaree|vikram|premier|navitas|tata|goldi|renewsys|rayzon|saatvik|emmvee|jinko|longi|trina|avaada|renew)/i;
+  const INVERTERS = [["SolarEdge", 1], ["Enphase", 1], ["Fronius", 1], ["SMA", 1, true], ["Huawei", 1], ["Sungrow", 2], ["Growatt", 2], ["GoodWe", 2], ["Solis", 2], ["Delta", 2, true],
+    ["Polycab", 2], ["Havells", 2], ["Sofar", 2], ["Deye", 3], ["K-Solare", 3], ["Luminous", 3], ["UTL", 3], ["Microtek", 3]];
+  E.extractQuote = (raw, fileName = "") => {
+    const t = String(raw || "").replace(/ /g, " ").replace(/[ \t]+/g, " ");
+    const L = t.toLowerCase(), f = {};
+    const has = (re) => re.test(L);
+    const num = (x) => Number(String(x).replace(/,/g, ""));
+    const first = (res) => { for (const re of res) { const m = L.match(re); if (m) return m; } return null; };
+    const pick = (res, lo, hi, mul = 1) => { for (const re of res) { const m = L.match(re); if (m) { const v = num(m[1]) * mul; if (v >= lo && v <= hi) return v; } } return null; };
+    const o = (k, i) => optsOf(k)[i];
+    const set = (k, v) => { if (v !== null && v !== undefined && v !== "") f[k] = v; };
+    // vendor name: a company line (Pvt / Ltd / LLP) that isn't the society or SolarSquare, else the file name
+    const line = t.split(/\n/).map((x) => x.trim()).find((x) => x.length < 90 && /\b(pvt\.?|private|ltd\.?|limited|llp)\b/i.test(x) && !/solar ?square|\bchs\b|co-?op|society/i.test(x));
+    const base = fileName.replace(/\.[^.]+$/, "").replace(/[_-]+/g, " ").replace(/\b(quote|quotation|proposal|offer|final|techno ?commercial|rev\s*\d*|r\d|v\d)\b/gi, "").replace(/\s+/g, " ").trim();
+    set("name", line ? line.replace(/^(m\/s\.?|from\s*:?|by\s*:?)\s*/i, "").replace(/\s*[,|:].*$/, "").trim() : base);
+    // price: ₹/Wp, ₹/kW, or total ÷ capacity
+    let rate = pick([/(?:₹|rs\.?|inr)\s*([\d,]+(?:\.\d+)?)\s*(?:\/-)?\s*(?:\/|per)\s*(?:wp|watt)\b/, /([\d,]+(?:\.\d+)?)\s*(?:₹|rs\.?|inr)?\s*(?:\/-)?\s*(?:\/|per)\s*(?:wp|watt)\b/], 15, 200)
+      ?? pick([/(?:₹|rs\.?|inr)\s*([\d,]{5,7})\s*(?:\/-)?\s*(?:\/|per)\s*kwp?\b/, /([\d,]{5,7})\s*(?:\/-)?\s*(?:\/|per)\s*kwp?\b/], 15, 200, 1 / 1000);
+    const capM = L.match(/([\d]+(?:\.\d+)?)\s*kwp\b/), cap = capM ? num(capM[1]) : null;
+    if (rate === null && cap) {
+      const tot = L.match(/(?:grand total|total (?:project )?(?:cost|price|amount|value)|project cost|total)[^\n\d₹]{0,40}(?:₹|rs\.?|inr)?\s*([\d,]{6,})/);
+      if (tot) { const amt = num(tot[1]); const incl = /incl|inclusive|including gst|with gst/.test(L.slice(Math.max(0, tot.index - 60), tot.index + 120)); const r = amt / (incl ? 1.089 : 1) / (cap * 1000); if (r >= 15 && r <= 200) rate = Math.round(r * 10) / 10; }
+    }
+    set("rate", rate);
+    // panels
+    const pb = PANEL_BRANDS.find((b) => new RegExp("\\b" + b.replace(/ /g, "\\s*") + "\\b", "i").test(t));
+    const wp = L.match(/\b([45]\d{2}|6[0-9]{2})\s*w(?:p|att)?\b/);
+    if (pb) set("panelBrand", `${pb}${wp ? " " + wp[1] + " Wp" : ""}`);
+    set("panelTech", has(/topcon|hjt|heterojunction|n[- ]?type|bifacial/) ? o("panelTech", 1) : has(/mono ?perc|monoperc|\bperc\b|monocrystalline/) ? o("panelTech", 2) : has(/polycrystalline|\bpoly\b/) ? o("panelTech", 3) : null);
+    set("panelTier", has(/tier[- ]?1\b|tier[- ]?i\b/) || (pb && TIER1.test(pb)) ? o("panelTier", 1) : pb ? o("panelTier", 2) : null);
+    // inverter
+    const inv = INVERTERS.find(([b, , cs]) => new RegExp("\\b" + b + "\\b", cs ? "" : "i").test(t));
+    if (inv) { set("inverter", `${inv[0]}${has(/optimi[sz]er/) ? " + optimisers" : has(/micro[- ]?inverter/) ? " micro-inverter" : " string inverter"}`); set("inverterTier", o("inverterTier", inv[1])); }
+    set("structure", has(/hot[- ]dip|\bhdg\b|galvani[sz]ed|\bgi\b/) ? (has(/wind|km\/?h|kmph|is ?875|cyclone/) ? o("structure", 1) : o("structure", 2)) : has(/\bms\b|mild steel/) ? o("structure", 3) : has(/alumini?um/) ? o("structure", 2) : null);
+    set("monitoring", has(/\bapp\b|alert|real[- ]time|remote monitoring|wi-?fi|scada/) ? (has(/\bapp\b|alert/) ? o("monitoring", 1) : o("monitoring", 2)) : has(/monitor/) ? o("monitoring", 2) : null);
+    // generation
+    let gen = pick([/([\d,]{3,5}(?:\.\d+)?)\s*(?:kwh|units)\s*(?:\/|per)\s*kwp?\s*(?:\/|per)?\s*(?:year|annum|yr)?/, /(?:generation|yield)[^\n]{0,40}?([\d,]{3,5})\s*(?:kwh|units)\s*(?:\/|per)\s*kw/], 700, 2600)
+      ?? pick([/([\d.]+)\s*(?:kwh|units)\s*(?:\/|per)\s*kwp?\s*(?:\/|per)\s*day/], 700, 2600, 365);
+    if (gen === null && cap) { const u = L.match(/([\d,]{4,8})\s*(?:kwh|units)\s*(?:\/|per|a|in)\s*(?:the\s*)?(?:first\s*)?(?:year|annum)/); if (u) { const g = num(u[1]) / cap; if (g >= 700 && g <= 2600) gen = Math.round(g); } }
+    set("gen", gen);
+    set("genBasis", has(/pvsyst|helioscope|simulation|\b3-?d\b|shadow analysis/) ? o("genBasis", 1) : gen !== null ? o("genBasis", 2) : null);
+    const bos = ["acdb", "dcdb", "earthing", "lightning", "\\bla\\b", "cable", "mc4", "junction box", "\\bspd\\b"].filter((w) => new RegExp(w).test(L)).length;
+    set("bos", bos >= 3 ? o("bos", 1) : bos >= 1 ? o("bos", 2) : null);
+    const amounts = (t.match(/(?:₹|rs\.?|inr)\s*[\d,]{4,}/gi) || []).length;
+    set("breakdown", has(/bill of material|\bbom\b|breakdown|item ?wise|itemi[sz]ed/) && amounts >= 4 ? o("breakdown", 1) : amounts >= 3 ? o("breakdown", 2) : amounts >= 1 ? o("breakdown", 3) : null);
+    set("advance", pick([/(\d{1,2}(?:\.\d+)?)\s*%\s*(?:advance|with (?:the )?(?:po|purchase order|order)|along with (?:the )?(?:po|order)|on (?:po|order|booking|confirmation)|at (?:the )?time of (?:order|booking))/,
+      /advance[^\n%]{0,40}?(\d{1,2}(?:\.\d+)?)\s*%/, /(?:booking|order confirmation|signing)[^\n%]{0,30}?(\d{1,2})\s*%/], 0, 100));
+    set("subsidy", has(/subsid/) ? (has(/subsid[^.]{0,80}(?:documentation|filing|apply|application|portal|registration|support|assist|handl|process)|(?:documentation|filing|portal|support|assist|handl|process)[^.]{0,80}subsid/) ? o("subsidy", 1) : o("subsidy", 2)) : null);
+    const fin = [/\bemi\b/, /\bloan|bank financ/, /zero[- ]investment|\bopex\b|\bppa\b|resco/].filter((re) => re.test(L)).length;
+    set("financing", fin >= 2 ? o("financing", 1) : fin === 1 ? o("financing", 2) : null);
+    // warranties
+    set("panelWarranty", pick([/(\d{1,2})\s*(?:years?|yrs?)\s*(?:of\s*)?(?:product|manufactur\w*|material)\s*warranty/, /(?:product|manufactur\w*)\s*warranty[^\n]{0,30}?(\d{1,2})\s*(?:years?|yrs?)/,
+      /(?:module|panel)s?\s*(?:product\s*)?warranty[^\n]{0,30}?(\d{1,2})\s*(?:years?|yrs?)/], 5, 30));
+    set("perfY25", pick([/(\d{2}(?:\.\d+)?)\s*%[^\n]{0,60}?(?:25|twenty[- ]five)(?:th)?\s*(?:years?|yrs?)/, /(?:25|twenty[- ]five)(?:th)?\s*(?:years?|yrs?)[^\n]{0,60}?(\d{2}(?:\.\d+)?)\s*%/], 60, 100));
+    set("inverterWarranty", pick([/inverter[^\n]{0,50}?(\d{1,2})\s*(?:years?|yrs?)/, /(\d{1,2})\s*(?:years?|yrs?)[^\n]{0,30}inverter/], 1, 30));
+    set("workmanship", pick([/(?:workmanship|installation|system|bos|balance of system)\s*warranty[^\n]{0,30}?(\d{1,2})\s*(?:years?|yrs?)/, /(\d{1,2})\s*(?:years?|yrs?)[^\n]{0,20}(?:workmanship|installation warranty|system warranty)/], 1, 30));
+    set("structureWarranty", pick([/(?:structure|mounting)[^\n]{0,50}?warranty[^\n]{0,30}?(\d{1,2})\s*(?:years?|yrs?)/, /(?:structure|mounting)[^\n]{0,30}?(\d{1,2})\s*(?:years?|yrs?)[^\n]{0,20}warranty/,
+      /(\d{1,2})\s*(?:years?|yrs?)[^\n]{0,20}(?:structure|mounting)\s*warranty/], 1, 30));
+    set("genGuarantee", has(/(?:generation|energy|output)\s*guarantee|guaranteed\s*(?:generation|units|output)/) ? (has(/compensat|penalt|shortfall|make good|refund/) ? o("genGuarantee", 1) : o("genGuarantee", 2)) : null);
+    // service
+    set("amcYears", pick([/(\d{1,2})\s*(?:years?|yrs?)\s*(?:of\s*)?(?:free\s*|comprehensive\s*)?(?:amc|cmc|o\s*&\s*m|maintenance)/, /(?:free\s*)?(?:amc|cmc|o\s*&\s*m)[^\n]{0,40}?(\d{1,2})\s*(?:years?|yrs?)/], 0, 25));
+    set("response", pick([/(\d{1,3})\s*(?:hours?|hrs?)[^\n]{0,40}(?:response|resolution|attend|breakdown|complaint)/, /(?:response|resolution|attend|breakdown|complaint)[^\n]{0,40}?(\d{1,3})\s*(?:hours?|hrs?)/], 1, 240));
+    set("pmVisits", pick([/(\d{1,2})\s*(?:preventive|preventative|pm|scheduled|maintenance)\s*(?:maintenance\s*)?visits?/, /(?:preventive|preventative|scheduled)\s*(?:maintenance\s*)?visits?[^\n]{0,30}?(\d{1,2})/, /(\d{1,2})\s*visits?\s*(?:per|a|\/|every)\s*year/], 1, 24)
+      ?? (has(/quarterly[^.]{0,30}(?:visit|maintenance)|(?:visit|maintenance)[^.]{0,30}quarterly/) ? 4 : has(/half[- ]yearly[^.]{0,30}(?:visit|maintenance)|bi-?annual[^.]{0,30}(?:visit|maintenance)/) ? 2 : null));
+    set("remote", has(/monitor/) ? (has(/24\s*[x×\/]\s*7|real[- ]time|proactive/) ? o("remote", 1) : o("remote", 2)) : null);
+    set("cleanings", pick([/(\d{1,2})\s*(?:panel\s*|module\s*)?(?:cleanings?|cleaning visits?|washes|washing)/, /cleaning[^\n]{0,40}?(\d{1,2})\s*(?:times|visits?)/], 1, 60)
+      ?? (has(/monthly[^.]{0,20}clean|clean[^.]{0,20}monthly/) ? 12 : has(/fortnightly[^.]{0,20}clean/) ? 24 : has(/quarterly[^.]{0,20}clean|clean[^.]{0,20}quarterly/) ? 4 : null));
+    // vendor
+    const est = L.match(/(?:since|established in|founded in|incorporated in|est\.?)\s*(19[6-9]\d|20[0-2]\d)/);
+    set("years", est ? new Date().getFullYear() - Number(est[1]) : pick([/(\d{1,2})\+?\s*years?\s*(?:of\s*)?(?:experience|in (?:the )?(?:solar|industry|business))/], 0, 60));
+    const mws = [...L.matchAll(/([\d][\d,.]*)\s*\+?\s*(mw|gw)p?\b/g)].map((m) => num(m[1]) * (m[2] === "gw" ? 1000 : 1)).filter((v) => v >= 0.1 && v <= 100000);
+    set("mw", mws.length ? Math.max(...mws) : null);
+    const certs = [/\bmnre\b/, /\biso\b/, /\bbis\b/, /\biec\b/, /\bul\b/, /t[uü]v/, /\balmm\b/, /\bnabl\b/].filter((re) => re.test(L)).length;
+    set("certs", certs >= 2 ? o("certs", 1) : certs === 1 ? o("certs", 2) : null);
+    set("refs", has(/case stud|reference|installed at|testimonial/) ? o("refs", 1) : has(/our clients|client list|satisfied (?:customers|clients)|clients include/) ? o("refs", 2) : null);
+    // execution
+    set("timeline", pick([/(\d{2,3})\s*(?:working\s*)?days[^\n]{0,60}(?:complet|commission|install|deliver|execut)/, /(?:complet|commission|install|deliver|execut|timeline)[^\n]{0,60}?(\d{2,3})\s*(?:working\s*)?days/], 7, 365)
+      ?? pick([/(\d{1,2})\s*weeks?[^\n]{0,40}(?:complet|commission|install)/], 7, 365, 7));
+    set("netMetering", has(/net[- ]?meter/) ? (has(/liaison|liasion|discom|msedcl|adani electricity|tata power|\bbest\b|approval|end[- ]to[- ]end/) ? o("netMetering", 1) : o("netMetering", 2)) : null);
+    set("survey", has(/shadow analysis|shading analysis|structural (?:analysis|audit|stability|assessment)|load (?:bearing|analysis)/) ? o("survey", 1) : has(/site (?:survey|visit|inspection)/) ? o("survey", 2) : null);
+    const safe = [/\bppe\b/, /safety/, /insurance/, /harness|lifeline/].filter((re) => re.test(L)).length;
+    set("safety", safe >= 2 ? o("safety", 1) : safe === 1 ? o("safety", 2) : null);
+    // value-adds
+    set("leak", has(/leak/) ? (has(/leak[^.]{0,60}(?:guarantee|warranty|proof)|(?:guarantee|warranty)[^.]{0,60}leak/) ? o("leak", 1) : o("leak", 2)) : null);
+    set("app", has(/our (?:own )?(?:mobile )?app|proprietary app/) ? o("app", 1) : has(/(?:mobile|android|ios|customer)\s*app|fusionsolar|isolarcloud|shinephone|solarman|mysolaredge/) ? o("app", 2) : null);
+    set("postWarranty", has(/(?:after|post)[- ](?:the\s*)?(?:warranty|amc|free)|extended amc|amc charges/) ? (has(/(?:₹|rs\.?)\s*[\d,]+\s*(?:\/-)?\s*(?:\/|per)\s*kw/) ? o("postWarranty", 1) : o("postWarranty", 2)) : null);
+    set("discount", has(/discount|special (?:price|offer)|society offer|bulk/) ? (has(/\d+\s*%\s*(?:discount|off)|discount of/) ? o("discount", 1) : o("discount", 2)) : null);
+    return { fields: f, found: Object.keys(f).filter((k) => k !== "name") };
+  };
+
+  /* ───────────── vendor comparison workbook (live formulas, same rubric as the app) ───────────── */
+  E.buildComparisonXlsx = (ExcelJS, s, R) => {
+    const vs = [E.solarSquareVendor(s), ...(s.vendors || []).filter((v) => v && String(v.name || "").trim())].slice(0, 4);
+    const ctx = { cap: s.capacity, subsidyPerKw: s.subsidyPerKw }, sc = vs.map((v) => E.scoreVendor(v, ctx)), n = vs.length;
+    const wb = new ExcelJS.Workbook();
+    wb.creator = (s.sign && s.sign.name) || "CHS Proposal Studio"; wb.created = new Date();
+    wb.calcProperties.fullCalcOnLoad = true;
+    const BLUE = "FF131CA2", SOFT = "FFEEF0FB", LINE = "FFDDE1EE", INPUT = "FF0000FF", MUTED = "FF6B7280", WHITE = "FFFFFFFF";
+    const INR = '[>=10000000]"₹ "##\\,##\\,##\\,##0;[>=100000]"₹ "##\\,##\\,##0;"₹ "#,##0';
+    const font = (o = {}) => ({ name: "Calibri", size: 11, ...o });
+    const thin = { style: "thin", color: { argb: LINE } }, box = { top: thin, left: thin, bottom: thin, right: thin };
+    const head = (row) => row.eachCell((c) => { c.font = font({ bold: true, color: { argb: WHITE } }); c.fill = { type: "pattern", pattern: "solid", fgColor: { argb: BLUE } }; c.alignment = { vertical: "middle", wrapText: true }; c.border = box; });
+    const title = (ws, t, sub) => { ws.getCell("A1").value = t; ws.getCell("A1").font = font({ size: 16, bold: true, color: { argb: BLUE } }); if (sub) { ws.getCell("A2").value = sub; ws.getCell("A2").font = font({ size: 10, color: { argb: MUTED } }); } };
+    const L = (c) => String.fromCharCode(64 + c); // 1 -> A
+    const sum = wb.addWorksheet("Summary", { views: [{ showGridLines: false }] });
+    const scw = wb.addWorksheet("Scoring", { views: [{ state: "frozen", xSplit: 4, ySplit: 9 }] });
+    const qt = wb.addWorksheet("Quote terms", { views: [{ state: "frozen", xSplit: 3, ySplit: 4 }] });
+    const pr = wb.addWorksheet("Pricing", { views: [{ state: "frozen", xSplit: 2, ySplit: 4 }] });
+    const rf = wb.addWorksheet("Red flags & questions");
+    const me = wb.addWorksheet("Method");
+    const ls = wb.addWorksheet("Lists", { state: "hidden" });
+    const dateTxt = E.longDate(E.parseDate(s.proposalDate));
+
+    // Lists (dropdown options)
+    const listRef = {};
+    E.VENDOR_FIELDS.filter((f) => f[3] === "sel").forEach((f, i) => {
+      const c = L(i + 1), opts = f[4].filter(Boolean);
+      ls.getCell(`${c}1`).value = f[0]; opts.forEach((x, j) => (ls.getCell(`${c}${j + 2}`).value = x));
+      listRef[f[0]] = `Lists!$${c}$2:$${c}$${opts.length + 1}`;
+    });
+
+    // Quote terms: inputs (blue)
+    title(qt, "Quote terms, side by side", "Blue cells are what each quote says. Change any of them and every score updates. Blank = not stated (scores 0).");
+    const qCol = (i) => L(4 + i), row = {};
+    const qh = qt.getRow(4); qh.values = ["Category", "Term", "Unit", ...vs.map((v) => v.name)]; head(qh);
+    let r = 5;
+    for (const [cat, catLabel] of E.RUBRIC) {
+      for (const f of E.VENDOR_FIELDS.filter((x) => x[2] === cat)) {
+        row[f[0]] = r;
+        qt.getCell(`A${r}`).value = catLabel; qt.getCell(`B${r}`).value = f[1]; qt.getCell(`C${r}`).value = f[3] === "num" ? f[4] || "" : f[3] === "sel" ? "pick from list" : "";
+        qt.getCell(`A${r}`).font = font({ color: { argb: MUTED }, size: 10 }); qt.getCell(`C${r}`).font = font({ color: { argb: MUTED }, size: 10 });
+        vs.forEach((v, i) => {
+          const c = qt.getCell(`${qCol(i)}${r}`), val = v[f[0]];
+          if (val !== "" && val !== undefined && val !== null) c.value = f[3] === "num" ? Number(val) : String(val);
+          c.font = font({ color: { argb: INPUT } }); c.border = box;
+          if (f[3] === "sel") c.dataValidation = { type: "list", allowBlank: true, formulae: [listRef[f[0]]], showErrorMessage: true, errorTitle: "Pick from the list", error: "Choose one of the listed options, or leave it blank." };
+          if (f[3] === "num") c.numFmt = "#,##0.##";
+        });
+        r++;
+      }
+    }
+    qt.columns.forEach((c, i) => (c.width = i === 0 ? 24 : i === 1 ? 32 : i === 2 ? 14 : 26));
+    const Q = (i, k) => `'Quote terms'!$${qCol(i)}$${row[k]}`;
+
+    // Scoring: formulas
+    title(scw, "How each quote is scored", "Every parameter is scored 0–5 from the Quote terms sheet, weighted inside its category, then the 7 categories are weighted into a score out of 100.");
+    scw.getCell("A4").value = "Assumptions"; scw.getCell("A4").font = font({ bold: true });
+    [["GST factor (8.9% blended)", 1.089, "0.000"], ["Govt. subsidy (₹ per kWp)", s.subsidyPerKw, INR], ["System size (kWp)", s.capacity, "0.00"]].forEach(([t, v, fmt], i) => {
+      scw.getCell(`B${5 + i}`).value = t; const c = scw.getCell(`C${5 + i}`); c.value = v; c.numFmt = fmt; c.font = font({ color: { argb: INPUT } }); c.border = box;
+    });
+    const sCol = (i) => L(5 + i);
+    const sh = scw.getRow(9); sh.values = ["Category", "Parameter", "Weight", "How it's scored", ...vs.map((_, i) => ({ formula: `'Quote terms'!${qCol(i)}4`, result: vs[i].name }))]; head(sh);
+    r = 10;
+    const catRow = {};
+    for (const [cat, catLabel, cw] of E.RUBRIC) {
+      const rules = E.SCORE_RULES[cat], r1 = r + 1, r2 = r + rules.length;
+      catRow[cat] = r;
+      const cr = scw.getRow(r);
+      cr.getCell(1).value = catLabel; cr.getCell(3).value = cw; cr.getCell(3).numFmt = "0%"; cr.getCell(4).value = "Category score out of 100";
+      vs.forEach((_, i) => { const c = cr.getCell(5 + i); c.value = { formula: `SUMPRODUCT(${sCol(i)}${r1}:${sCol(i)}${r2},$C$${r1}:$C$${r2})/5*100`, result: sc[i].cats[cat] }; c.numFmt = "0.0"; });
+      cr.eachCell({ includeEmpty: true }, (c, ci) => { if (ci <= 4 + n) { c.fill = { type: "pattern", pattern: "solid", fgColor: { argb: SOFT } }; c.font = font({ bold: true, color: { argb: BLUE } }); c.border = box; } });
+      rules.forEach((rule, j) => {
+        const rr = scw.getRow(r1 + j), f = E.VENDOR_FIELDS.find((x) => x[0] === rule.k);
+        rr.getCell(2).value = rule.kind === "price" ? "Price (net ₹/Wp after GST & subsidy)" : f[1]; rr.getCell(3).value = rule.w; rr.getCell(3).numFmt = "0%";
+        rr.getCell(4).value = E.ruleText(rule); rr.getCell(4).alignment = { wrapText: true, vertical: "top" }; rr.getCell(4).font = font({ size: 9, color: { argb: MUTED } });
+        vs.forEach((_, i) => { const c = rr.getCell(5 + i); c.value = { formula: E.ruleFormula(rule, Q(i, rule.k), (k) => Q(i, k), "$C$5", "$C$6"), result: sc[i].detail[rule.k] }; c.alignment = { horizontal: "center" }; c.border = box; });
+      });
+      r = r2 + 1;
+    }
+    const totR = r + 1, verR = r + 2, rankR = r + 3, last = sCol(n - 1);
+    scw.getCell(`B${totR}`).value = "Weighted total (out of 100)"; scw.getCell(`B${verR}`).value = "Verdict"; scw.getCell(`B${rankR}`).value = "Rank";
+    vs.forEach((_, i) => {
+      const c = sCol(i);
+      scw.getCell(`${c}${totR}`).value = { formula: E.RUBRIC.map(([k]) => `${c}${catRow[k]}*$C$${catRow[k]}`).join("+"), result: sc[i].total };
+      scw.getCell(`${c}${totR}`).numFmt = "0.0";
+      scw.getCell(`${c}${verR}`).value = { formula: `IF(${c}${totR}>=85,"Highly recommended",IF(${c}${totR}>=70,"Recommended",IF(${c}${totR}>=55,"Conditional",IF(${c}${totR}>=40,"Caution","Not recommended"))))`, result: sc[i].verdict };
+      scw.getCell(`${c}${rankR}`).value = { formula: `RANK(${c}${totR},$E$${totR}:$${last}$${totR})`, result: 1 + sc.filter((x) => x.total > sc[i].total).length };
+    });
+    [totR, verR, rankR].forEach((rr) => scw.getRow(rr).eachCell({ includeEmpty: true }, (c, ci) => { if (ci >= 2 && ci <= 4 + n) { c.font = font({ bold: true }); c.border = box; c.fill = { type: "pattern", pattern: "solid", fgColor: { argb: SOFT } }; } }));
+    scw.columns.forEach((c, i) => (c.width = i === 0 ? 26 : i === 1 ? 34 : i === 2 ? 9 : i === 3 ? 58 : 20));
+
+    // Pricing: formulas
+    title(pr, "Price and value, side by side", "Same capacity and subsidy for every quote, so the net cost compares like with like.");
+    const pCol = (i) => L(3 + i);
+    const ph = pr.getRow(4); ph.values = ["Item", "Note", ...vs.map((v) => v.name)]; head(ph);
+    const P = {};
+    const lines = [
+      ["rate", "Rate (pre-GST)", "₹ per Wp, from the quote", (c, i) => `IF(${Q(i, "rate")}="","",${Q(i, "rate")})`, "0.00"],
+      ["cap", "System size", "kWp", () => "Scoring!$C$7", "0.00"],
+      ["pre", "Cost before GST", "rate × size × 1,000", (c) => `IF(${c}${P.rate}="","",${c}${P.rate}*${c}${P.cap}*1000)`, INR],
+      ["gst", "GST", "8.9% blended", (c) => `IF(${c}${P.pre}="","",${c}${P.pre}*(Scoring!$C$5-1))`, INR],
+      ["post", "Cost incl. GST", "", (c) => `IF(${c}${P.pre}="","",${c}${P.pre}+${c}${P.gst})`, INR],
+      ["sub", "Govt. subsidy", "same for every vendor", (c) => `${c}${P.cap}*Scoring!$C$6`, INR],
+      ["net", "Net cost after subsidy", "what the society really pays", (c) => `IF(${c}${P.post}="","",${c}${P.post}-${c}${P.sub})`, INR],
+      ["netWp", "Net ₹ per Wp", "after GST and subsidy", (c) => `IF(${c}${P.net}="","",${c}${P.net}/(${c}${P.cap}*1000))`, "0.00"],
+      ["gen", "Generation claimed", "kWh per kWp per year", (c, i) => `IF(${Q(i, "gen")}="","",${Q(i, "gen")})`, "#,##0"],
+      ["units", "Year-1 units claimed", "kWh", (c) => `IF(${c}${P.gen}="","",${c}${P.gen}*${c}${P.cap})`, "#,##0"],
+      ["lcoe", "Simple cost per unit, 25 yrs", "₹/kWh = net cost ÷ (25 × year-1 units)", (c) => `IF(OR(${c}${P.net}="",${c}${P.units}=""),"",${c}${P.net}/(25*${c}${P.units}))`, '"₹ "0.00'],
+      ["adv", "Advance with PO", "% of the order", (c, i) => `IF(${Q(i, "advance")}="","",${Q(i, "advance")}/100)`, "0%"],
+      ["advAmt", "Advance amount", "paid before work starts", (c) => `IF(OR(${c}${P.post}="",${c}${P.adv}=""),"",${c}${P.post}*${c}${P.adv})`, INR],
+      ["gap", "Net cost vs SolarSquare", "+ = costs more than SolarSquare", (c) => `IF(OR(${c}${P.net}="",$C$${P.net}=""),"",${c}${P.net}-$C$${P.net})`, INR],
+    ];
+    lines.forEach(([k], j) => (P[k] = 5 + j));
+    const jsP = vs.map((v) => {
+      const rate = v.rate === "" || v.rate === undefined ? null : Number(v.rate), cap = s.capacity, pre = rate === null ? null : rate * cap * 1000, post = pre === null ? null : pre * 1.089;
+      const sub = cap * s.subsidyPerKw, net = post === null ? null : post - sub, gen = v.gen === "" || v.gen === undefined ? null : Number(v.gen), units = gen === null ? null : gen * cap;
+      const adv = v.advance === "" || v.advance === undefined ? null : Number(v.advance) / 100;
+      return { rate, cap, pre, gst: pre === null ? null : pre * 0.089, post, sub, net, netWp: net === null ? null : net / (cap * 1000), gen, units, lcoe: net === null || !units ? null : net / (25 * units), adv, advAmt: post === null || adv === null ? null : post * adv };
+    });
+    jsP.forEach((p, i) => (p.gap = p.net === null || jsP[0].net === null ? null : p.net - jsP[0].net));
+    lines.forEach(([k, label, note, fx, fmt]) => {
+      const rr = pr.getRow(P[k]); rr.getCell(1).value = label; rr.getCell(2).value = note; rr.getCell(2).font = font({ size: 9, color: { argb: MUTED } });
+      vs.forEach((_, i) => { const c = pCol(i), cell = rr.getCell(3 + i); const res = jsP[i][k]; cell.value = { formula: fx(c, i), result: res === null || res === undefined ? "" : res }; cell.numFmt = fmt; cell.border = box; });
+      if (k === "net" || k === "netWp") rr.eachCell({ includeEmpty: true }, (c, ci) => { if (ci <= 2 + n) { c.font = font({ bold: true }); c.fill = { type: "pattern", pattern: "solid", fgColor: { argb: SOFT } }; } });
+    });
+    pr.columns.forEach((c, i) => (c.width = i === 0 ? 30 : i === 1 ? 38 : 22));
+
+    // Summary dashboard
+    title(sum, `Vendor comparison · ${s.society}`, `${E.fmtCap(s.capacity)} kWp rooftop solar · ${dateTxt} · prepared by ${(s.sign && s.sign.name) || ""} · 100-point rubric (tech 25, pricing 20, warranty 20, service 15, vendor 10, execution 5, value-adds 5)`);
+    sum.mergeCells("A1:H1"); sum.mergeCells("A2:H2");
+    const best = sc.reduce((b, x, i) => (x.total > sc[b].total ? i : b), 0);
+    const totRange = `Scoring!$E$${totR}:$${last}$${totR}`, nameRange = `'Quote terms'!$D$4:$${qCol(n - 1)}$4`;
+    [["A", "RECOMMENDED", { formula: `INDEX(${nameRange},MATCH(MAX(${totRange}),${totRange},0))`, result: vs[best].name }, null],
+      ["D", "SCORE", { formula: `MAX(${totRange})`, result: sc[best].total }, "0.0"],
+      ["F", "VERDICT", { formula: `IF(D5>=85,"Highly recommended",IF(D5>=70,"Recommended",IF(D5>=55,"Conditional",IF(D5>=40,"Caution","Not recommended"))))`, result: sc[best].verdict }, null]].forEach(([c, lab, val, fmt]) => {
+      sum.getCell(`${c}4`).value = lab; sum.getCell(`${c}4`).font = font({ size: 9, bold: true, color: { argb: MUTED } });
+      const v = sum.getCell(`${c}5`); v.value = val; v.font = font({ size: 18, bold: true, color: { argb: BLUE } }); if (fmt) v.numFmt = fmt;
+    });
+    const rh = sum.getRow(7); rh.values = ["Rank", "Vendor", "Score / 100", "Verdict", "Rate ₹/Wp", "Net ₹/Wp", "Net cost after subsidy", "Red flags"]; head(rh);
+    vs.forEach((v, i) => {
+      const rr = sum.getRow(8 + i), c = sCol(i), pc = pCol(i);
+      rr.values = [{ formula: `Scoring!${c}${rankR}`, result: 1 + sc.filter((x) => x.total > sc[i].total).length }, { formula: `'Quote terms'!${qCol(i)}4`, result: v.name },
+        { formula: `Scoring!${c}${totR}`, result: sc[i].total }, { formula: `Scoring!${c}${verR}`, result: sc[i].verdict }, { formula: `Pricing!${pc}${P.rate}`, result: jsP[i].rate ?? "" },
+        { formula: `Pricing!${pc}${P.netWp}`, result: jsP[i].netWp ?? "" }, { formula: `Pricing!${pc}${P.net}`, result: jsP[i].net ?? "" }, sc[i].flags.length];
+      rr.getCell(3).numFmt = "0.0"; rr.getCell(5).numFmt = "0.00"; rr.getCell(6).numFmt = "0.00"; rr.getCell(7).numFmt = INR;
+      rr.eachCell({ includeEmpty: true }, (cell, ci) => { if (ci <= 8) cell.border = box; });
+      if (i === best) rr.getCell(2).font = font({ bold: true, color: { argb: BLUE } });
+    });
+    sum.addConditionalFormatting({ ref: `C8:C${7 + n}`, rules: [{ type: "colorScale", priority: 1, cfvo: [{ type: "num", value: 0 }, { type: "num", value: 55 }, { type: "num", value: 100 }], color: [{ argb: "FFF8D7DA" }, { argb: "FFFFF3CD" }, { argb: "FFD1E7DD" }] }] });
+    const mr = 9 + n, mh = sum.getRow(mr); mh.values = ["Category", "Weight", ...vs.map((v, i) => ({ formula: `'Quote terms'!${qCol(i)}4`, result: v.name }))]; head(mh);
+    E.RUBRIC.forEach(([k, label, w], j) => {
+      const rr = sum.getRow(mr + 1 + j); rr.getCell(1).value = label; rr.getCell(2).value = w; rr.getCell(2).numFmt = "0%";
+      vs.forEach((_, i) => { const c = rr.getCell(3 + i); c.value = { formula: `Scoring!${sCol(i)}${catRow[k]}`, result: sc[i].cats[k] }; c.numFmt = "0"; c.border = box; c.alignment = { horizontal: "center" }; });
+    });
+    sum.addConditionalFormatting({ ref: `C${mr + 1}:${L(2 + n)}${mr + 7}`, rules: [{ type: "colorScale", priority: 2, cfvo: [{ type: "num", value: 0 }, { type: "num", value: 55 }, { type: "num", value: 100 }], color: [{ argb: "FFF8D7DA" }, { argb: "FFFFF3CD" }, { argb: "FFD1E7DD" }] }] });
+    // key findings (as generated)
+    const fr = mr + 9;
+    sum.getCell(`A${fr}`).value = "KEY FINDINGS (as generated)"; sum.getCell(`A${fr}`).font = font({ size: 9, bold: true, color: { argb: MUTED } });
+    const named = vs.map((v, i) => ({ v, s: sc[i], p: jsP[i] }));
+    const cheapest = named.filter((x) => x.p.netWp !== null).sort((a, b) => a.p.netWp - b.p.netWp)[0];
+    const topBy = (k) => named.slice().sort((a, b) => b.s.cats[k] - a.s.cats[k])[0];
+    const notes = [
+      `${vs[best].name} leads at ${sc[best].total.toFixed(1)} / 100 (${sc[best].verdict}).`,
+      cheapest ? `Lowest net price: ${cheapest.v.name} at ₹ ${cheapest.p.netWp.toFixed(2)}/Wp after GST and subsidy. Check what that price leaves out (see Red flags).` : null,
+      `Best warranty package: ${topBy("warranty").v.name} (${Math.round(topBy("warranty").s.cats.warranty)} / 100). Best service terms: ${topBy("sla").v.name} (${Math.round(topBy("sla").s.cats.sla)} / 100).`,
+      ...named.filter((x) => x.s.flags.length).map((x) => `${x.v.name}: ${x.s.flags.length} red flag${x.s.flags.length > 1 ? "s" : ""}, ${x.s.missing.length} terms not stated.`),
+      "Every number here is a live formula: edit the Quote terms sheet and the scores, ranking and verdicts update.",
+    ].filter(Boolean);
+    notes.forEach((t, j) => { const c = sum.getCell(`A${fr + 1 + j}`); c.value = "• " + t; sum.mergeCells(`A${fr + 1 + j}:H${fr + 1 + j}`); c.alignment = { wrapText: true, vertical: "top" }; sum.getRow(fr + 1 + j).height = 30; });
+    sum.columns.forEach((c, i) => (c.width = [28, 40, 13, 20, 12, 12, 22, 11][i] || 14));
+    for (let i = 0; i < n; i++) sum.getCell(`A${8 + i}`).alignment = { horizontal: "center" };
+
+    // Red flags & questions
+    title(rf, "Red flags and questions to ask", "Raised from what each quote says, or leaves out. Get every answer in writing before the PO.");
+    const fh = rf.getRow(4); fh.values = ["Vendor", "Type", "Detail"]; head(fh);
+    let fr2 = 5;
+    vs.forEach((v, i) => {
+      const items = [...sc[i].flags.map((x) => ["Red flag", x]), ...(sc[i].missing.length ? [["Ask in writing", "Not stated: " + sc[i].missing.join(", ")]] : [])];
+      if (!items.length) items.push(["Clear", "No red flags in the quoted terms"]);
+      items.forEach(([t, d]) => { const rr = rf.getRow(fr2++); rr.values = [v.name, t, d]; rr.getCell(3).alignment = { wrapText: true, vertical: "top" }; rr.getCell(2).font = font({ bold: true, color: { argb: t === "Red flag" ? "FFB91C1C" : t === "Clear" ? "FF15803D" : "FFB45309" } }); rr.eachCell((c) => (c.border = box)); });
+    });
+    rf.columns = [{ width: 24 }, { width: 16 }, { width: 110 }];
+
+    // Method
+    title(me, "Method", "How to read and use this workbook");
+    const mt = [
+      ["How to use", "1. Type or correct each quote's terms on the Quote terms sheet (blue cells; dropdowns where there is a fixed list)."],
+      ["", "2. Scoring recalculates every parameter (0–5), category (0–100) and the weighted total. Summary shows the ranking and verdicts."],
+      ["", "3. Pricing compares the net cost after GST and subsidy, the advance and a simple 25-year cost per unit."],
+      ["Blank cells", "A term the quote doesn't state scores 0. Vague quotes rank lower until the vendor confirms the term in writing."],
+      ["Verdict bands", "85+ Highly recommended · 70–84 Recommended · 55–69 Conditional · 40–54 Caution · below 40 Not recommended."],
+      ["SolarSquare column", "Only terms written in SolarSquare's PO, proposal or company deck. A blank there is listed under Red flags & questions."],
+      ["Colours", "Blue text = inputs. Black = formulas. Green / amber / red shading = strong / middling / weak."],
+    ];
+    mt.forEach(([a, b], j) => { me.getCell(`A${4 + j}`).value = a; me.getCell(`A${4 + j}`).font = font({ bold: true }); me.getCell(`B${4 + j}`).value = b; me.getCell(`B${4 + j}`).alignment = { wrapText: true }; });
+    const wr = 13, wh = me.getRow(wr); wh.values = ["Category", "Weight", "What it covers"]; head(wh);
+    const covers = { tech: "Panels, inverter, structure, monitoring, generation claim, BOS detail", price: "Net price after GST & subsidy, breakdown, advance, subsidy help, financing",
+      warranty: "Panel, power, inverter, workmanship and structure warranties, generation guarantee", sla: "Free AMC, response time, preventive visits, remote monitoring, cleanings",
+      vendor: "Years in solar, MW installed, certifications, references", exec: "Timeline, net metering, site survey, safety", value: "Leak guarantee, customer app, post-warranty AMC, society pricing" };
+    E.RUBRIC.forEach(([k, label, w], j) => { const rr = me.getRow(wr + 1 + j); rr.values = [label, w, covers[k]]; rr.getCell(2).numFmt = "0%"; rr.eachCell((c) => (c.border = box)); });
+    me.columns = [{ width: 28 }, { width: 12 }, { width: 100 }];
+
+    [sum, scw, qt, pr, rf, me].forEach((ws) => { ws.pageSetup = { orientation: "landscape", fitToPage: true, fitToWidth: 1, fitToHeight: 0, paperSize: 9 }; });
+    return wb;
+  };
 
   root.Engine = E;
   if (typeof module !== "undefined" && module.exports) module.exports = E;
