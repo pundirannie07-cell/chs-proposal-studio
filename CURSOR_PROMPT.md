@@ -36,7 +36,9 @@ simulator, and a live KPI rail with 4 charts (payback, CAPEX vs ZIP, loan EMI, a
 - `index.html`   UI + controller (vanilla JS, one <script>). Layout: top bar · step sidebar · ONE step panel at a time ·
                  summary rail. PANELS (7 steps, URL #step-<id>): project (design+project), money (rates+finance+OPEX),
                  compare, deck (slides+proof), docs (po+minutes), media (downloads library), send (signoff+email).
-                 Rail = KPIs, Generate (presets, per-document checkboxes), chart tabs, What-if sliders.
+                 A photo banner + KPI strip sit above the active step. Rail = net investment, Generate (presets,
+                 per-document checkboxes), chart tabs, What-if sliders. "How the society pays" shows one plan's
+                 fields at a time (ZIP / loan / OPEX; UI only, all plans stay in the pack). Header: phone view.
                  State lives in `S` (localStorage "ps.draft"); sign-off "ps.sign"; slide picks "ps.brand"/"ps.pitch";
                  excluded documents "ps.docsOff"; theme "ps.theme". Helpers: go(panel), toast(msg), animNum(), save().
 - `engine.js`    UMD module `Engine` (also `require`-able in Node). Pure functions, no DOM:
@@ -76,10 +78,19 @@ simulator, and a live KPI rail with 4 charts (payback, CAPEX vs ZIP, loan EMI, a
 - Inside claude.ai the page uses `window.claude.use("downloads")`; keep both paths. Never require a login.
 - Keep every generated file under ~50 MB; the pack ZIP is ~25 MB with videos.
 
-## 5. Style and quality bar
-- Brand: SolarSquare blue #131CA2, sky #1ABDFC, navy #0A1A6E. UI fonts Sora (headings) + Inter; deck font Poppins.
-- Colours are CSS tokens on :root with dark-mode overrides; reuse tokens, don't hard-code colours.
-- Mobile: no horizontal page scroll at 390 px; tables scroll inside their own box.
+## 5. Style and quality bar ("dusk over the rooftop" design system)
+- Dark by default (theme toggle: dark, light, auto; stored in localStorage "ps.theme2"). All colours are CSS tokens on
+  :root with light overrides under :root[data-theme="light"] and the auto media query; reuse tokens, never hard-code.
+- Palette: night #0A121C, glass panels rgba(17,27,40,.74), ink #F2EFE8, mute #97A3B2, sun gold #E8C37A (money figures and
+  the single primary action, Generate), violet #8B7CFF (selection, active step, focus), mint #3EE0A2 (savings, complete),
+  SolarSquare sky #1ABDFC (second chart series). Rose for errors, amber for "read from a quote, check it".
+- Type: Instrument Serif for step titles and rupee figures; Outfit for everything else. Sentence case labels, no tracked
+  ALL-CAPS eyebrows, no arrow characters in button text (use the #i-left / #i-right icons).
+- One loud element: the step banner (real SolarSquare rooftop photo from assets/banner/<step>.jpg + serif title + live
+  "Net after subsidy"). Keep everything else quiet: glass cards, hairline borders, no decorative gradients.
+- The SolarSquare logo stays in the header (logo_white.png on dark, logo.png on light). Documents keep the SolarSquare
+  brand (blue #131CA2, cyan #1ABDFC, Poppins in decks); the UI theme never changes the generated files.
+- Mobile: no horizontal page scroll at 390 px; tables scroll inside their own box. Respect prefers-reduced-motion.
 - Accessibility: every input has a label or aria-label; buttons are <button>; focus rings stay visible.
 - Copy: short, plain, benefit-led sentences for a society committee. No jargon in user-facing text.
 - Keep the credit line "CHS Proposal Studio · An Ananya Pundir app" in the footer.
