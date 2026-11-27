@@ -73,6 +73,16 @@ simulator, and a live KPI rail with 4 charts (payback, CAPEX vs ZIP, loan EMI, a
   String.replace with "$" in formulas corrupts them: always use callback replacements.
 - Indian number format everywhere (E.inr / E.rs / E.lakh). Dates as "27th November 2026".
 
+## 3b. Google Sheet database (backend)
+- A Google Sheet is the database: tabs Projects, Loan options, Vendor quotes, Pack log, Read me.
+- Rows come from E.sheetRows(s, R) with columns E.SHEET_HEADERS (Project ID = society + kWp). Keep the two in sync.
+- The page POSTs JSON (Content-Type text/plain, no preflight) to an Apps Script web app attached to the sheet:
+  assets/sheet_sync.gs.txt (same as gas/SheetSync.gs). It upserts Projects, replaces the project's Loan options
+  and Vendor quotes rows, appends Pack log, and checks the optional SYNC_KEY script property.
+- Settings (sync URL, key, sheet link, auto-sync) live in localStorage "ps.sync"; never hard-code a private sheet URL.
+- Sync runs after "Generate the pack" when auto-sync is on, or from "Sync this project" in step 7.
+- Claude can also read and write the same sheet through the Composio Google Sheets connector.
+
 ## 4. Downloads must work for everyone with the link
 - On GitHub Pages, `save()` uses an <a download> with a Blob URL; library files use a direct same-origin link.
 - Inside claude.ai the page uses `window.claude.use("downloads")`; keep both paths. Never require a login.

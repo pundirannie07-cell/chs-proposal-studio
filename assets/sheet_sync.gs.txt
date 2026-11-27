@@ -1,0 +1,76 @@
+/**
+ * CHS Proposal Studio — Google Sheet database sync
+ *
+ * Paste this into the database sheet (Extensions > Apps Script), then:
+ *   Deploy > New deployment > Web app > Execute as: Me > Who has access: Anyone > Deploy.
+ * Copy the web-app URL (ends in /exec) into the app: Sign-off & email > Google Sheet database.
+ * Optional: Project Settings > Script properties > SYNC_KEY = any secret, and type the same key in the app,
+ * so only people who know the key can write to the sheet.
+ *
+ * Each sync from the app:
+ *   Projects       one row per project, updated in place (matched on Project ID in column A)
+ *   Loan options   the project's 6 rows are replaced (SolarEdge + String × 3, 4, 5-year loans)
+ *   Vendor quotes  the project's rows are replaced (SolarSquare + competitors)
+ *   Pack log       one line appended
+ */
+var TABS = { projects: 'Projects', loans: 'Loan options', vendors: 'Vendor quotes', log: 'Pack log' };
+
+function doGet() {
+  return out_({ ok: true, app: 'CHS Proposal Studio sheet sync', sheet: SpreadsheetApp.getActiveSpreadsheet().getName() });
+}
+
+function doPost(e) {
+  var body;
+  try { body = JSON.parse(e.postData.contents); } catch (err) { return out_({ ok: false, error: 'The request was not JSON.' }); }
+  var key = PropertiesService.getScriptProperties().getProperty('SYNC_KEY');
+  if (key && body.key !== key) return out_({ ok: false, error: 'Wrong sync key.' });
+  if (!body.id || !body.rows) return out_({ ok: false, error: 'Nothing to save.' });
+  var lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    var ss = SpreadsheetApp.getActiveSpreadsheet(), H = body.headers || {};
+    upsert_(tab_(ss, TABS.projects, H.projects), body.rows.projects || []);
+    replace_(tab_(ss, TABS.loans, H.loans), body.id, body.rows.loans || []);
+    replace_(tab_(ss, TABS.vendors, H.vendors), body.id, body.rows.vendors || []);
+    if (body.log) append_(tab_(ss, TABS.log, H.log), [body.log]);
+    return out_({ ok: true, id: body.id, url: ss.getUrl() });
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function tab_(ss, name, headers) {
+  var sh = ss.getSheetByName(name) || ss.insertSheet(name);
+  if (sh.getLastRow() === 0 && headers && headers.length) {
+    sh.getRange(1, 1, 1, headers.length).setValues([headers]).setFontWeight('bold').setBackground('#131CA2').setFontColor('#FFFFFF');
+    sh.setFrozenRows(1);
+  }
+  return sh;
+}
+
+function ids_(sh) {
+  var n = sh.getLastRow();
+  return n < 2 ? [] : sh.getRange(2, 1, n - 1, 1).getValues().map(function (r) { return String(r[0]); });
+}
+
+function upsert_(sh, rows) {
+  rows.forEach(function (r) {
+    var i = ids_(sh).indexOf(String(r[0]));
+    var at = i >= 0 ? i + 2 : sh.getLastRow() + 1;
+    sh.getRange(at, 1, 1, r.length).setValues([r]);
+  });
+}
+
+function replace_(sh, id, rows) {
+  var list = ids_(sh);
+  for (var i = list.length - 1; i >= 0; i--) if (list[i] === String(id)) sh.deleteRow(i + 2);
+  if (rows.length) sh.getRange(sh.getLastRow() + 1, 1, rows.length, rows[0].length).setValues(rows);
+}
+
+function append_(sh, rows) {
+  sh.getRange(sh.getLastRow() + 1, 1, rows.length, rows[0].length).setValues(rows);
+}
+
+function out_(o) {
+  return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON);
+}

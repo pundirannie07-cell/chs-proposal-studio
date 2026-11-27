@@ -583,6 +583,30 @@ a.btn[aria-disabled="true"] { opacity: .5; pointer-events: none }
         </ol>
         <div class="row" style="margin-top:12px"><button class="btn sm" id="mailCopy" type="button">Copy email text</button><button class="btn ghost sm" id="mailRewrite" type="button">Rewrite from numbers</button><span class="status" id="mailStatus"></span></div>
       </div>
+      <div class="card" id="sheet">
+        <div class="card-h"><div><h2>Google Sheet database</h2><p>Every project, its loan options and the vendor scores in one Google Sheet. Re-syncing a project updates its rows instead of adding new ones.</p></div><span class="state" data-state="sheet"></span></div>
+        <div class="fields">
+          <div class="f wide"><label for="syncUrl">Sync URL (the Apps Script web app)</label><div class="inp"><input id="syncUrl" type="url" placeholder="https://script.google.com/macros/s/…/exec" autocomplete="off"></div></div>
+          <div class="f"><label for="syncKey">Sync key (optional)</label><div class="inp"><input id="syncKey" type="password" autocomplete="off" placeholder="Same as SYNC_KEY in the script"></div></div>
+          <div class="f"><label for="syncSheet">Sheet link (optional)</label><div class="inp"><input id="syncSheet" type="url" autocomplete="off" placeholder="https://docs.google.com/spreadsheets/d/…"></div></div>
+        </div>
+        <label class="inc" style="margin-top:12px;font-size:13px"><input type="checkbox" id="syncAuto"> Sync automatically every time I generate a pack</label>
+        <div class="row" style="margin-top:12px">
+          <button class="btn primary sm" id="syncNow" type="button"><svg class="i"><use href="#i-up"/></svg>Sync this project</button>
+          <a class="btn sm" id="syncOpen" href="#" target="_blank" rel="noopener" hidden>Open the sheet</a>
+          <button class="btn ghost sm" id="syncCode" type="button">Copy the Apps Script</button>
+          <span class="status" id="syncStatus"></span>
+        </div>
+        <details class="adv"><summary>Connect a sheet (one time, about 2 minutes)</summary>
+          <ol class="sendsteps">
+            <li><b>Open your database sheet</b><span>Then Extensions → Apps Script.</span></li>
+            <li><b>Paste the script</b><span>Click "Copy the Apps Script" above, replace everything in the editor with it and save.</span></li>
+            <li><b>Deploy it</b><span>Deploy → New deployment → Web app. Execute as: Me. Who has access: Anyone. Allow access when Google asks.</span></li>
+            <li><b>Paste the URL here</b><span>Copy the web-app URL (it ends in /exec) into "Sync URL", then click "Sync this project".</span></li>
+          </ol>
+          <p class="hint" style="margin-top:10px">Want only your team to write to the sheet? In Apps Script, Project Settings → Script properties, add SYNC_KEY with any secret and type the same key above. These settings stay in this browser.</p>
+        </details>
+      </div>
     </section>
 
     <div class="pnav" id="pnav"></div>
@@ -1049,9 +1073,9 @@ function update() {
   drawCharts();
   syncWhatIf();
 }
-const SECTIONS = ["design", "project", "rates", "finance", "po", "minutes", "compare", "library", "slides", "downloads", "signoff", "email"];
+const SECTIONS = ["design", "project", "rates", "finance", "po", "minutes", "compare", "library", "slides", "downloads", "signoff", "email", "sheet"];
 const PANELS = [["project", "Design & project", ["design", "project"]], ["money", "Rates & finance", ["rates", "finance"]], ["compare", "Compare quotes", ["compare"]],
-  ["deck", "Deck & proof", ["slides", "library"]], ["docs", "PO & minutes", ["po", "minutes"]], ["media", "Library", ["downloads"]], ["send", "Sign-off & email", ["signoff", "email"]]];
+  ["deck", "Deck & proof", ["slides", "library"]], ["docs", "PO & minutes", ["po", "minutes"]], ["media", "Library", ["downloads"]], ["send", "Sign-off & email", ["signoff", "email", "sheet"]]];
 let panel = "project";
 const PANEL_META = {
   project: ["Design & project", "Drop the society's SolarSquare design PDF. Capacity, generation, shading and location come straight from it."],
@@ -1094,6 +1118,7 @@ function stepState(id) {
   if (id === "slides") return ["done", `${brandSel.size} brand + ${pitchSel.size} pitch slides`];
   if (id === "library") { const L = S.library || {}; const n = ["sve", "mahi", "map", "highrise"].filter((k) => L[k]).length + (L.sops ? 3 : 0); return ["done", n ? `${n} item${n > 1 ? "s" : ""} included` : "Nothing included"]; }
   if (id === "compare") { const n = competitors().length; return n ? ["done", `${n} quote${n > 1 ? "s" : ""} scored`] : ["", "Optional"]; }
+  if (id === "sheet") return SYNC.url ? ["done", SYNC.last ? `Synced ${SYNC.last}` : "Connected"] : ["", "Optional"];
   if (id === "downloads") { const n = LIBFILES.filter((f) => S.library && S.library[f.lib]).length; return ["done", `${LIBFILES.length} files · ${n} in ZIP`]; }
   if (id === "email") { const m = E.parseEmails(S.mail && S.mail.to); return m.bad.length ? ["need", `${m.bad.length} invalid address${m.bad.length > 1 ? "es" : ""}`] : m.ok.length ? ["done", `${m.ok.length} recipient${m.ok.length > 1 ? "s" : ""}`] : ["", "Add emails"]; }
   if (id === "signoff") return S.sign.name && S.sign.phone && S.sign.email ? ["done", "Complete"] : ["need", "Add your details"];
@@ -1545,6 +1570,7 @@ $("#btnAll").addEventListener("click", async () => {
     pack = { sig, files, zip: zblob, extras, when: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) };
     fill.style.width = "100%"; setTimeout(() => (bar.hidden = true), 700);
     setGen(""); toast(`Pack ready: ${todo.length} documents. Click "Save all as ZIP".`);
+    if (SYNC.auto && SYNC.url) runSync("Pack generated", todo.map((d) => d.label).join(", "), true);
     markPack();
     $("#btnSaveZip").focus();
   } catch (e) { console.error(e); setGen(e.message || "Something went wrong building the pack.", "bad"); $("#genBar").hidden = true; $$("#docList .doc").forEach((x) => x.classList.remove("busy")); }
@@ -1667,6 +1693,48 @@ function applyTheme() {
 }
 $("#btnTheme").addEventListener("click", () => { theme = THEMES[(THEMES.indexOf(theme) + 1) % 3]; store.set("ps.theme2", theme); applyTheme(); });
 
+/* ───────── Google Sheet database sync (Apps Script web app attached to the sheet) ───────── */
+const SYNC = Object.assign({ url: "", key: "", sheet: "", auto: true, last: "" }, store.get("ps.sync") || {});
+function saveSync() { store.set("ps.sync", SYNC); renderSync(); renderSteps(); }
+function renderSync() {
+  const fill = (id, v) => { const el = $(id); if (document.activeElement !== el) el.value = v || ""; };
+  fill("#syncUrl", SYNC.url); fill("#syncKey", SYNC.key); fill("#syncSheet", SYNC.sheet); $("#syncAuto").checked = !!SYNC.auto;
+  $("#syncOpen").hidden = !SYNC.sheet; if (SYNC.sheet) $("#syncOpen").href = SYNC.sheet;
+}
+function syncStatus(t, cls) { const el = $("#syncStatus"); el.textContent = t; el.className = "status" + (cls ? " " + cls : ""); }
+async function syncSheet(event, docs) {
+  if (inViewer) throw new Error("Sheet sync runs on the public app link. claude.ai blocks calls to Google from inside the page.");
+  if (!SYNC.url) throw new Error('Add the sync URL first (see "Connect a sheet").');
+  if (!/^https:\/\/script\.google(usercontent)?\.com\//.test(SYNC.url)) throw new Error("The sync URL should start with https://script.google.com/");
+  const miss = E.missing(S); if (miss.length) throw new Error("Fill these first: " + miss.join(", ") + ".");
+  const r = E.sheetRows(S, E.compute(S));
+  const body = { id: r.id, key: SYNC.key || "", headers: E.SHEET_HEADERS, rows: { projects: r.projects, loans: r.loans, vendors: r.vendors },
+    log: [r.projects[0][1], r.id, S.society, event, docs || "", (S.sign && S.sign.name) || ""] };
+  let res;
+  try { res = await fetch(SYNC.url, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify(body), redirect: "follow" }); }
+  catch (e) { return { ok: true, unconfirmed: true, id: r.id }; } // sent, but the browser could not read Google's reply
+  let j = null; try { j = await res.json(); } catch (e) { j = { ok: res.ok }; }
+  if (!j.ok) throw new Error(j.error || `The sheet replied ${res.status}.`);
+  return { ...j, id: r.id };
+}
+async function runSync(event, docs, quiet) {
+  const b = $("#syncNow"); b.disabled = true; syncStatus("Syncing…");
+  try {
+    const j = await syncSheet(event, docs);
+    SYNC.last = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }); saveSync();
+    const msg = j.unconfirmed ? `Sent ${j.id} to the sheet. Google didn't confirm it, so open the sheet to check.` : `${j.id} saved to the Google Sheet.`;
+    syncStatus(msg, "ok"); if (!quiet || j.unconfirmed) toast(msg);
+  } catch (e) { syncStatus(e.message, "bad"); toast("Sheet sync: " + e.message, "bad"); }
+  finally { b.disabled = false; }
+}
+[["#syncUrl", "url"], ["#syncKey", "key"], ["#syncSheet", "sheet"]].forEach(([id, k]) => $(id).addEventListener("input", (e) => { SYNC[k] = e.target.value.trim(); saveSync(); }));
+$("#syncAuto").addEventListener("change", (e) => { SYNC.auto = e.target.checked; saveSync(); });
+$("#syncNow").addEventListener("click", () => runSync("Synced by hand", ""));
+$("#syncCode").addEventListener("click", async () => {
+  try { const t = await (await fetch("assets/sheet_sync.gs.txt")).text(); await navigator.clipboard.writeText(t); syncStatus("Apps Script copied. Paste it in Extensions → Apps Script.", "ok"); }
+  catch (e) { syncStatus("Couldn't copy here. Open the link: assets/sheet_sync.gs.txt", "bad"); }
+});
+
 /* ───────── payment plans (which plan's fields are open; all plans stay in the pack) ───────── */
 let plan = store.get("ps.plan") || "zip";
 const PLAN_NAMES = { zip: "ZIP, SolarSquare EMI", loan: "Bank loan", opex: "Zero-investment OPEX" };
@@ -1748,7 +1816,7 @@ $("#shareCopy").addEventListener("click", async () => {
 });
 
 applyTheme();
-renderFields(); renderMilestones(); renderChips(); renderPitch(); renderLibrary(); renderVendorTable(); renderDocList(); renderPlans(); fillFields(); syncLib(); update();
+renderFields(); renderMilestones(); renderChips(); renderPitch(); renderLibrary(); renderVendorTable(); renderDocList(); renderPlans(); renderSync(); fillFields(); syncLib(); update();
 go((location.hash || "").replace(/^#(step-)?/, "") || "project", false);
 Promise.all(["JSZip", "Chart"].map(lib)).then(() => { $("#libState").textContent = onPages ? "Ready. Free hosting on GitHub Pages; every file is built in your browser." : inViewer ? "Ready. Hosted on claude.ai; files are built in your browser." : "Ready. Every file is built in your browser."; drawCharts(); })
   .catch((e) => { $("#libState").textContent = "Tools didn't load. Reload the page."; setGen(e.message, "bad"); });

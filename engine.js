@@ -1262,6 +1262,40 @@
     return out;
   };
 
+  /* ───────────── Google Sheet database rows (same columns for the app sync and the Composio sync) ───────────── */
+  E.projectId = (s) => `${E.safeName(s.society || "Project")}_${E.fmtCap(s.capacity || 0)}kWp`;
+  E.SHEET_HEADERS = {
+    projects: ["Project ID", "Updated", "Society", "Location", "DC capacity (kWp)", "Modules", "Panel (Wp)", "Wings", "SolarEdge gen (kWh/kWp)", "String gen (kWh/kWp)",
+      "Shading loss (%)", "Tariff (₹/unit)", "SolarEdge rate (₹/Wp)", "String rate (₹/Wp)", "Subsidy (₹)", "SolarEdge cost incl. GST (₹)", "String cost incl. GST (₹)",
+      "SolarEdge net investment (₹)", "String net investment (₹)", "SolarEdge year-1 savings (₹)", "String year-1 savings (₹)", "SolarEdge payback (months)", "String payback (months)",
+      "SolarEdge XIRR", "String XIRR", "SolarEdge 25-yr net (₹)", "String 25-yr net (₹)", "Option in PO", "Loan rate", "Loan down payment", "SolarEdge 5-yr EMI (₹)",
+      "String 5-yr EMI (₹)", "Competitors scored", "SolarSquare score", "Best competitor score", "Prepared by", "Status"],
+    loans: ["Project ID", "Society", "Option", "Tenor (years)", "Down payment (₹)", "Loan amount (₹)", "Processing fee (₹)", "Stamp duty (₹)", "Total upfront (₹)", "Interest rate",
+      "EMI (₹)", "Monthly saving yr 1 (₹)", "Left with society (₹)", "Total interest (₹)", "25-yr net gain (₹)", "Updated"],
+    vendors: ["Project ID", "Society", "Vendor", "Rate (₹/Wp)", "Net ₹/Wp after subsidy", "Score / 100", "Verdict", "Tech", "Pricing", "Warranty", "Service", "Vendor profile", "Execution",
+      "Value-adds", "Red flags", "Terms not stated", "Updated"],
+    log: ["Timestamp", "Project ID", "Society", "Event", "Documents", "By"],
+  };
+  E.sheetRows = (s, R, when) => {
+    const id = E.projectId(s), ts = when || new Date().toISOString().replace("T", " ").slice(0, 16), r2 = (v) => Math.round(v * 100) / 100, n0 = (v) => Math.round(v);
+    const se = R.roi.se, st = R.roi.st, LO = E.loanOptions(s, R), ctx = { cap: s.capacity, subsidyPerKw: s.subsidyPerKw };
+    const vs = [E.solarSquareVendor(s), ...(s.vendors || []).filter((v) => v && String(v.name || "").trim())], sc = vs.map((v) => E.scoreVendor(v, ctx));
+    const best = sc.slice(1).reduce((m, x) => Math.max(m, x.total), 0);
+    const projects = [[id, ts, s.society, s.location || "", r2(s.capacity), s.modules || "", s.moduleWp || "", s.wings || "", s.seGen, s.strGen, s.shading || "", s.tariff, s.seRate, s.strRate,
+      n0(se.subsidy), n0(se.post), n0(st.post), n0(se.net), n0(st.net), n0(se.y1Savings), n0(st.y1Savings), r2(se.paybackMonths), r2(st.paybackMonths), Number(se.xirr.toFixed(4)),
+      Number(st.xirr.toFixed(4)), n0(se.lifetime - se.net), n0(st.lifetime - st.net), s.variant === "str" ? "String" : "SolarEdge", R.loan.rate, LO.se.dp, n0(LO.se.tenors[0].emi),
+      n0(LO.st.tenors[0].emi), vs.length - 1, r2(sc[0].total), vs.length > 1 ? r2(best) : "", (s.sign && s.sign.name) || "", "Proposal"]];
+    const loans = [];
+    for (const [k, lab] of [["se", "SolarEdge"], ["st", "String"]]) {
+      const o = LO[k];
+      o.tenors.forEach((t) => loans.push([id, s.society, lab, t.years, n0(o.down), n0(o.principal), n0(o.procFee), n0(o.stampDuty), n0(o.upfront), o.rate, n0(t.emi), n0(o.monthlySave), n0(t.left),
+        n0(t.totalInterest), n0(t.gain25), ts]));
+    }
+    const vendors = vs.map((v, i) => { const x = sc[i]; return [id, s.society, v.name, v.rate === "" || v.rate === undefined ? "" : Number(v.rate), x.netWp === null ? "" : r2(x.netWp), r2(x.total), x.verdict,
+      ...E.RUBRIC.map(([c]) => Math.round(x.cats[c])), x.flags.join("; "), x.missing.join(", "), ts]; });
+    return { id, projects, loans, vendors };
+  };
+
   root.Engine = E;
   if (typeof module !== "undefined" && module.exports) module.exports = E;
 })(typeof globalThis !== "undefined" ? globalThis : this);
