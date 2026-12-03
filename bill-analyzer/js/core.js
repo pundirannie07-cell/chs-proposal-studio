@@ -86,6 +86,62 @@
       .replace(/\u0906\u0945/g, '\u0911').replace(/\u0905\u0945/g, '\u0972')
       .replace(/[\u0966-\u096F]/g, function (d) { return String(d.charCodeAt(0) - 0x0966); });
   }
+  /* ---- Legacy "DVB-TTYogesh" Marathi font (used on MSEDCL / Mahavitaran bills).
+   * Its text layer comes out as Latin-1 gibberish ("¬îèîÙ´ø ´èøËîîëë´ø" = ग्राहक क्रमांक) because each glyph sits on a
+   * Latin-1 code. The table below was built from real MSEDCL bills; decodeYogesh() rebuilds Unicode Marathi from it,
+   * including the visual-order quirks (ि written before the letter, reph ì after it). ASCII text passes through. */
+  var YG_HALF = { '¬': 'ग', 'Æ': 'न', 'É': 'ब', 'Ë': 'म', 'Ò': 'व', '²': 'ज', 'Ê': 'भ', 'Ö': 'स', 'Ç': 'प', 'Ì': 'य', 'Ñ': 'ल', '°': 'च',
+    'º': 'ण', 'Å': 'ध', 'ª': 'ख', '»': 'त', 'Ó': 'श', 'Õ': 'ष', 'à': 'क्ष', '±': 'छ', '®': 'घ', '¾': 'थ', '¼': 'त्त', '½': 'त्र', 'Ä': 'द्व',
+    'Ã': 'द्य', 'Î': 'ऱ', '©': 'क', 'Ô': 'श', 'Ú': 'फ', 'Û': 'झ', '³': 'झ', '¯': 'ञ' };
+  var YG_FULL = { 'Ï': 'र', 'Ù': 'ह', '¿': 'द', '¶': 'ट', '¸': 'ड', '·': 'ठ', '¹': 'ढ', 'ß': 'ळ', '´': 'क', 'Ø': 'ह्य', 'Á': 'द्व', '¨': 'ङ' };
+  var YG_SIGN = { 'ó': 'ी', 'ú': 'े', 'û': 'ै', 'õ': 'ु', '÷': 'ू', 'ü': 'ं', 'ë': 'ं', 'ý': 'ॅ', 'ù': 'ृ', 'â': 'ु', 'ö': 'ृ' };
+  var YG_VOWEL = { '¤': 'अ', '¥': 'इ', '¦': 'उ', '§': 'ए' };
+  var YG_SKIP = /[øþæç]/;
+  function decodeYogesh(s) {
+    var out = [], syl = null, half = '', preI = false, chars = Array.from(String(s));
+    function flush() { if (syl) out.push(syl.c + (syl.i ? 'ि' : '') + syl.m); syl = null; }
+    function addSign(v) { if (!syl) return; if (v === 'ं' && /ं$/.test(syl.m)) return; syl.m += v; }
+    for (var i = 0; i < chars.length; i++) {
+      var ch = chars[i], nx = chars[i + 1];
+      while (nx && YG_SKIP.test(nx) && chars[i + 2] === 'î' && YG_HALF[ch]) { i++; nx = chars[i + 1]; }
+      if (YG_SKIP.test(ch)) continue;
+      if (ch === 'ï' || ch === 'ð') { preI = true; continue; }
+      if (YG_HALF[ch] || YG_FULL[ch]) {
+        var full = !!YG_FULL[ch], val = YG_FULL[ch] || YG_HALF[ch];
+        if (!full && nx === 'î') { full = true; i++; }
+        if (ch === '©') full = false;                       // © is always the half form of क (रक्कम)
+        if (!full) { half += val + '्'; continue; }
+        flush(); syl = { c: half + val, m: '', i: preI }; half = ''; preI = false; continue;
+      }
+      if (YG_VOWEL[ch]) { flush(); syl = { c: YG_VOWEL[ch], m: '', i: false }; continue; }
+      if (ch === 'Ð') { flush(); syl = { c: 'र', m: 'ु', i: false }; continue; }
+      if (ch === 'î') {
+        if (syl && syl.c === 'अ' && !syl.m) { syl.c = 'आ'; continue; }
+        if (syl && syl.c === 'आ' && nx === 'ý') { syl.c = 'ऑ'; i++; continue; }
+        if (syl && !syl.m && (nx === 'ú' || nx === 'û')) { syl.m = nx === 'ú' ? 'ो' : 'ौ'; i++; continue; }
+        if (syl && !syl.m) { syl.m = 'ा'; continue; }
+        continue;
+      }
+      if (ch === 'è') { if (syl) syl.c += '्र'; continue; }
+      if (ch === 'ì') {                                    // reph: र् belongs before the letter it is drawn over
+        if (syl && syl.c === 'इ') { syl.c = 'ई'; continue; }
+        if (syl) syl.c = 'र्' + syl.c; continue;
+      }
+      if (YG_SIGN[ch]) { addSign(YG_SIGN[ch]); continue; }
+      flush();
+      if (half) { out.push(half.replace(/्$/, '')); half = ''; }
+      preI = false;
+      out.push(ch);
+    }
+    flush(); if (half) out.push(half.replace(/्$/, ''));
+    return out.join('');
+  }
+  /** True when a document's text is in the DVB-TTYogesh legacy encoding (lots of 'î' stems among Latin-1 letters). */
+  function isYogesh(text) {
+    var t = String(text), stems = (t.match(/î/g) || []).length, lat1 = (t.match(/[¡-ÿ]/g) || []).length;
+    return stems >= 12 && stems / Math.max(lat1, 1) > 0.18;
+  }
+
   var DV = '\\u0900-\\u097F';
   /* Real Marathi PDFs often lose glyphs: conjuncts (ग्र, प्र) and the pre-base sign ि come out as U+0000, reph (र्) vanishes,
    * and words get split by stray spaces ("ऑक् टो"). fz() turns a Devanagari pattern into a tolerant one:
@@ -99,7 +155,7 @@
       var isVirama = code === 0x094D;
       var isSign = (code <= 0x0903) || (code >= 0x093A && code <= 0x094F && code !== 0x093D) || (code >= 0x0951 && code <= 0x0957) || code === 0x0962 || code === 0x0963;
       if (isVirama) { out += '(?:\u094D|\u0000)?[ ]{0,2}'; prevVirama = true; }
-      else if (isSign) out += '(?:' + c + '|\u0000)?';
+      else if (isSign) out += c === '\u0941' || c === '\u0942' ? '[\u0941\u0942\u0000]?' : c === '\u093F' || c === '\u0940' ? '[\u093F\u0940\u0000]?' : '(?:' + c + '|\u0000)?';
       else {
         var nextVirama = chars[i + 1] === '\u094D';
         // a letter inside a conjunct may be missing or lost (U+0000); a standalone letter must be present
@@ -109,7 +165,47 @@
     }
     return out;
   }
-  function W(src) { return new RegExp('(?<![' + DV + '])(?:' + fz(src) + ')(?![' + DV + '])', 'g'); }
+  var DV_LETTER = /[\u0904-\u0939\u0958-\u0961\u0972-\u097F]/;
+  function dvLetters(s) { return Array.from(s).filter(function (c) { return DV_LETTER.test(c) || c === '\u0000'; }).length; } // a lost glyph (U+0000) counts as a letter
+  /** Fewest Devanagari letters any expansion of a pattern can have (optional groups count as 0). */
+  function minLetters(p) {
+    var i = 0;
+    function seq() {
+      var br = [0];
+      while (i < p.length) {
+        var c = p[i];
+        if (c === '\\') { i += 2; continue; }
+        if (c === '[') { while (i < p.length && p[i] !== ']') i++; i++; continue; }
+        if (c === '(') { i++; if (p[i] === '?') i += 2; var n = seq(); if (p[i] === '?' || p[i] === '*') i++; else br[br.length - 1] += n; continue; }
+        if (c === ')') { i++; return Math.min.apply(null, br); }
+        if (c === '|') { br.push(0); i++; continue; }
+        if (DV_LETTER.test(c)) br[br.length - 1]++;
+        i++;
+      }
+      return Math.min.apply(null, br);
+    }
+    return seq();
+  }
+  function splitTop(src) {
+    var out = [], depth = 0, cur = '';
+    for (var i = 0; i < src.length; i++) {
+      var c = src[i];
+      if (c === '\\') { cur += c + src[i + 1]; i++; continue; }
+      if (c === '(') depth++; if (c === ')') depth--;
+      if (c === '|' && !depth) { out.push(cur); cur = ''; continue; }
+      cur += c;
+    }
+    out.push(cur); return out;
+  }
+  /* Each alternative is a capture group so a match can be checked against the letters it needs: since conjunct letters are
+   * optional, "प्रवर्ग" could otherwise shrink to a bare "व" (the Marathi word "and"). A match must keep half the letters. */
+  function W(src) {
+    var alts = splitTop(src);
+    var re = new RegExp('(?<![' + DV + '])(?:' + alts.map(function (a) { return '(' + fz(a) + ')'; }).join('|') + ')(?![' + DV + '])', 'g');
+    re._min = alts.map(function (a) { return Math.max(1, Math.ceil(minLetters(a) * 0.6)); });
+    re._alts = alts.map(function (a) { return new RegExp('(?:' + fz(a) + ')(?![' + DV + '])', 'y'); });
+    return re;
+  }
   // Ordered: longer / more specific phrases first. Every rule maps Marathi (and common Hindi) wording onto the
   // English wording the parser already understands, so one set of rules serves every language.
   var LOCAL_RULES = [
@@ -143,6 +239,7 @@
     [W('कृषी|कृषि|शेती'), 'Agricultural'],
     [W('सार्वजनिक\\s*(?:सेवा|पाणीपुरवठा|पाणी\\s*पुरवठा)|पथदिवे'), 'Public Service'],
     [W('सामायिक|सामाईक|कॉमन'), 'Common Area'],
+    [W('नंबर'), 'No'],                                   // "number": keeps it from being read as नोव्हेंबर
     [W('जानेवारी|जान्युआरी|जनवरी|जाने\\.?'), 'Jan'],
     [W('फेब्रुवारी|फेब्रुअरी|फ़रवरी|फरवरी|फेब्रु\\.?'), 'Feb'],
     [W('मार्च'), 'Mar'],
@@ -164,6 +261,16 @@
     re.lastIndex = 0;
     while ((m = re.exec(text))) {
       if (!m[0].length) { re.lastIndex++; continue; }
+      if (re._min) {
+        var g = 1; while (g < m.length && m[g] === undefined) g++;
+        if (dvLetters(m[0]) < (re._min[g - 1] || 1)) {
+          // too few letters for that alternative: try the others at the same spot ("ऑग" is ऑग., not a shrunken ऑगस्ट)
+          var good = null;
+          re._alts.forEach(function (ar, j) { ar.lastIndex = m.index; var mm = ar.exec(text); if (mm && mm[0].length && dvLetters(mm[0]) >= re._min[j] && (!good || mm[0].length > good.length)) good = mm[0]; });
+          if (!good) { re.lastIndex = m.index + 1; continue; }
+          m = { 0: good, index: m.index }; re.lastIndex = m.index + good.length;
+        }
+      }
       out += text.slice(last, m.index); Array.prototype.push.apply(xs, ln.xs.slice(last, m.index));
       var x0 = ln.xs[m.index], x1 = ln.xs[m.index + m[0].length - 1];
       var r = repl;
@@ -209,7 +316,13 @@
       if (!it || !it.str) return;
       var str = normToken(it.str); if (!str.trim()) return;
       it = Object.assign({}, it, { str: str });
-      var p = it.page || 1; (pages[p] = pages[p] || []).push(it);
+      var p = it.page || 1, list = (pages[p] = pages[p] || []);
+      // some PDFs draw bold text twice, a hair apart ("021524858549" over "02152485854"): keep one copy
+      for (var k = 0; k < list.length; k++) {
+        var o = list[k], a = o.str.trim(), b = str.trim();
+        if (Math.abs(o.x - it.x) < 3 && Math.abs(o.y - it.y) < 3 && (a.indexOf(b) === 0 || b.indexOf(a) === 0)) { if (b.length > a.length) list[k] = it; return; }
+      }
+      list.push(it);
     });
     var lines = [];
     Object.keys(pages).map(Number).sort(function (a, b) { return a - b; }).forEach(function (p) {
@@ -263,7 +376,7 @@
   /* ------------------------------------------------------------------ month & number tokens */
   function findMonths(ln, refYear) {
     var out = [], text = ln.text, m;
-    var reWord = new RegExp('(?<![A-Za-z0-9])' + MON_WORD + "[\\s\\-\\/'.,]{0,3}((?:19|20)\\d{2}|\\d{2})(?![0-9])", 'gi');
+    var reWord = new RegExp('(?<![A-Za-z0-9])' + MON_WORD + "[\\s\\-\\/'.,]{0,5}((?:19|20)\\d{2}|\\d{2})(?![0-9])", 'gi');
     while ((m = reWord.exec(text))) {
       var pre = text.slice(Math.max(0, m.index - 4), m.index);
       var post = text.slice(m.index + m[0].length, m.index + m[0].length + 7);
@@ -341,7 +454,10 @@
     var found = [];
     runs.forEach(function (run) {
       var keys = {}; run.rows.forEach(function (r) { keys[r.key] = 1; });
-      if (Object.keys(keys).length < 3) return;
+      var kl = Object.keys(keys).sort();
+      // a 2-row "this month vs same month last year" box (MSEDCL वीज वापर: Nov-2025 839 / Nov-2026 895)
+      var yoy = kl.length === 2 && monthIndex(kl[1]) - monthIndex(kl[0]) === 12;
+      if (kl.length < 3 && !yoy) return;
       var hdr = headerAbove(lines, run.firstLine, lines[run.firstLine].page);
       run.rows.forEach(function (r) {
         var pick = null, method = 'row';
@@ -359,7 +475,8 @@
             pick = match || r.seg[2]; method = 'row+readings';
           }
         }
-        if (pick && plausibleUnits(pick.v)) found.push({ key: r.key, units: pick.v, unsure: pick.unsure, method: method, line: r.line, score: method === 'row+header' ? 3 : 2 });
+        if (yoy) { method = 'same month last year'; pick = r.seg[r.seg.length - 1]; }
+        if (pick && plausibleUnits(pick.v)) found.push({ key: r.key, units: pick.v, unsure: pick.unsure, method: method, line: r.line, score: yoy ? 1 : method === 'row+header' ? 3 : 2 });
       });
     });
     return found;
@@ -452,7 +569,7 @@
           if (digits.length < 6 || digits.length > 20) continue;
           if (/^\d{1,2}[\-\/]\d{1,2}[\-\/]\d{2,4}$/.test(val)) continue; // a date
           var score = pair[1] + (digits.length >= 9 ? 1 : 0);
-          if (!best || score > best.score) best = { value: val, score: score, label: m[0].trim() };
+          if (!best || score > best.score) best = { value: val, score: score, label: m[0].trim(), line: i };
         }
       });
     });
@@ -507,9 +624,28 @@
   }
 
   function findName(text) {
-    var m = /(?:consumer\s*name|name\s*of\s*(?:the\s*)?consumer|customer\s*name|\bname)\s*[:\-]\s*([A-Za-z\u0900-\u097F][A-Za-z\u0900-\u097F .&\/,'()\-]{2,70})/i.exec(text);
+    var m = /(?:consumer\s*name|name\s*of\s*(?:the\s*)?consumer|customer\s*name|(?<!beneficiary\s{0,3}|bank\s{0,3}|branch\s{0,3})\bname)\s*[:\-]\s*([A-Za-z\u0900-\u097F][A-Za-z\u0900-\u097F .&\/,'()\-]{2,70})/i.exec(text);
     if (!m) return '';
     return m[1].split(/\s{2,}|(?:address|consumer\s*no|bill\s*(?:month|date|no|period)|ca\s*no|account\s*no|tariff|meter\s*no|sanction)/i)[0].trim().replace(/[,\-]+$/, '').trim();
+  }
+
+  /** Bills like MSEDCL print the name without a label, on the line under the consumer number. */
+  function nameBelowId(lines, idInfo) {
+    if (!idInfo || idInfo.line == null) return '';
+    var base = lines[idInfo.line];
+    for (var j = idInfo.line + 1; j <= Math.min(lines.length - 1, idInfo.line + 3); j++) {
+      if (lines[j].page !== base.page) break;
+      var seg = lines[j].text.split(/\s{2,}/)[0].trim();
+      if (/\d/.test(seg) || /\b(bill|date|amount|due|address|tariff|units?|reading|meter|load|consumer|mobile|email)\b/i.test(seg)) continue;
+      if (/^[A-Z][A-Z .&'\/,()\-]{3,60}$/.test(seg) && /[A-Z]{2,}\s+[A-Z]{2,}|[A-Z]{5,}/.test(seg)) { idInfo.nameLine = j; return seg.replace(/[,\-]+$/, '').trim(); }
+    }
+    return '';
+  }
+  /** First part of the address under the name ("A6/WATERPUMP; LOKNAGRI; …" → "A6/WATERPUMP"): tells apart meters of one owner. */
+  function siteTag(lines, idInfo) {
+    if (!idInfo || idInfo.nameLine == null || !lines[idInfo.nameLine + 1]) return '';
+    var seg = lines[idInfo.nameLine + 1].text.split(/\s{2,}/)[0].split(/[;,]/)[0].trim();
+    return seg.length >= 2 && seg.length <= 30 && !/\b(bill|date|amount|due|units?)\b/i.test(seg) ? seg : '';
   }
 
   function parseDate(s, refYear) {
@@ -536,10 +672,28 @@
     return null;
   }
 
-  function findCurrentUnits(text) {
-    var re = /(units?\s*(?:consumed|billed)|billed\s*units|net\s*(?:billed\s*)?units|total\s*(?:consumption|units)|consumption\s*\(?\s*(?:kwh|units)\s*\)?|current\s*consumption|units\s*\(\s*kwh\s*\))[\s:.\-=]*(\d{1,3}(?:,\d{2,3})+|\d+)(\.\d+)?(?![\d\/\-])/i;
+  var CUR_UNITS_LABEL = '(units?\\s*(?:consumed|billed)|billed\\s*units|net\\s*(?:billed\\s*)?units|total\\s*(?:consumption|units)|consumption\\s*\\(?\\s*(?:kwh|units)\\s*\\)?|current\\s*consumption|units\\s*\\(\\s*kwh\\s*\\))';
+  function findCurrentUnits(text, lines) {
+    var re = new RegExp(CUR_UNITS_LABEL + '[ \\t:.\\-=]*(\\d{1,3}(?:,\\d{2,3})+|\\d+)(\\.\\d+)?(?![\\d\\/\\-])', 'i');
     var m = re.exec(text);
-    return m ? num(m[2] + (m[3] || '')) : null;
+    if (m) return num(m[2] + (m[3] || ''));
+    // a readings table: the label heads a column and the value sits underneath (MSEDCL "एकूण वापर")
+    var lre = new RegExp(CUR_UNITS_LABEL, 'gi');
+    for (var i = 0; lines && i < lines.length; i++) {
+      lre.lastIndex = 0; var lm;
+      while ((lm = lre.exec(lines[i].text))) {
+        var sx = spanX(lines[i], lm.index, lm.index + lm[0].length), best = null;
+        for (var j = i + 1; j <= Math.min(lines.length - 1, i + 2) && best == null; j++) {
+          if (lines[j].page !== lines[i].page) break;
+          lines[j].toks.forEach(function (t) {
+            var cx = t.x + (t.w || 0) / 2;
+            if (best == null && /^\d{1,3}(?:,\d{2,3})+$|^\d+(?:\.\d+)?$/.test(t.str.trim()) && cx > sx.x0 - 20 && cx < sx.x1 + 20) best = num(t.str);
+          });
+        }
+        if (best != null) return best;
+      }
+    }
+    return null;
   }
 
   function detectDiscom(text) {
@@ -560,6 +714,8 @@
     opts = opts || {};
     var today = opts.today || new Date();
     var refYear = today.getFullYear();
+    var legacy = isYogesh(items.map(function (i) { return i && i.str ? i.str : ''; }).join(' '));
+    if (legacy) items = items.map(function (i) { return i && i.str && /[\u00A1-\u00FF]/.test(i.str) ? Object.assign({}, i, { str: decodeYogesh(i.str) }) : i; });
     var lines = buildLines(items);
     var text = lines.map(function (l) { return l.text; }).join('\n');
     var rawText = lines.map(function (l) { return l.raw; }).join('\n');
@@ -579,7 +735,7 @@
 
     var warnings = [];
     var billMonth = findBillMonth(lines, refYear);
-    var cu = findCurrentUnits(text);
+    var cu = findCurrentUnits(text, lines);
     if (billMonth && cu != null && plausibleUnits(cu) && !byKey[billMonth]) {
       byKey[billMonth] = { key: billMonth, units: cu, method: 'current bill', score: 0, alt: [] };
     }
@@ -619,7 +775,8 @@
       idLabel: idInfo ? idInfo.label : '',
       idGuessed: !!(idInfo && idInfo.guessed),
       source: opts.source || 'text',
-      name: cleanName(findName(text), opts.source),
+      name: cleanName(findName(text) || nameBelowId(lines, idInfo), opts.source),
+      site: siteTag(lines, idInfo),
       sanctionedLoad: load ? load.value : null,
       loadSource: load ? load.source : '',
       category: cat ? cat.category : null,
@@ -634,11 +791,224 @@
       normalizedText: text,
       language: detectLanguage(rawText),
       garbled: looksGarbled(rawText),
+      legacyFont: legacy ? 'DVB-TTYogesh (decoded)' : '',
       lineCount: lines.length
     };
   }
 
 
+
+  /* ------------------------------------------------------------------ bar-chart history (graph on the bill) */
+  /* Several DISCOMs (MSEDCL among them) print the 12-month history only as a bar chart, often drawn as shapes so the PDF
+   * has no text for it. The browser renders the page, detectBars() finds the bars in the pixels, OCR reads each bar's
+   * label, and readBarChart() turns that into months: the label gives month/year/units, and the bar lengths give an
+   * independent check of every number (and an estimate when a label is cut off, e.g. "ऑक्टोबर-2026..."). */
+
+  /** rgba: Uint8ClampedArray (canvas ImageData), w×h. Returns bar charts: [{orientation:'h'|'v', base, bars:[{x0,x1,y0,y1,len,empty}]}] */
+  function detectBars(rgba, w, h, opts) {
+    opts = opts || {};
+    var minRun = opts.minRun || 6, minThick = opts.minThick || 6;
+    function sat(i) { var r = rgba[i], g = rgba[i + 1], b = rgba[i + 2], mx = Math.max(r, g, b), mn = Math.min(r, g, b); return mx >= 90 && mx - mn >= 70; }
+    function close(i, c) { return Math.abs(rgba[i] - c[0]) + Math.abs(rgba[i + 1] - c[1]) + Math.abs(rgba[i + 2] - c[2]) <= 60; }
+    var open = [], rects = [];
+    for (var y = 0; y < h; y++) {
+      var runs = [], x = 0;
+      while (x < w) {
+        var i = (y * w + x) * 4;
+        if (!sat(i)) { x++; continue; }
+        var c = [rgba[i], rgba[i + 1], rgba[i + 2]], x0 = x;
+        while (x < w && sat((y * w + x) * 4) && close((y * w + x) * 4, c)) x++;
+        if (x - x0 >= minRun) runs.push({ x0: x0, x1: x - 1, c: c });
+      }
+      var next = [];
+      runs.forEach(function (r) {
+        var hit = null;
+        for (var k = 0; k < open.length; k++) { var o = open[k]; if (!o.used && Math.abs(o.x0 - r.x0) <= 2 && Math.abs(o.x1 - r.x1) <= 2 && Math.abs(o.c[0] - r.c[0]) + Math.abs(o.c[1] - r.c[1]) + Math.abs(o.c[2] - r.c[2]) <= 60) { hit = o; break; } }
+        if (hit) { hit.used = true; hit.y1 = y; hit.x0 = Math.min(hit.x0, r.x0); hit.x1 = Math.max(hit.x1, r.x1); next.push(hit); }
+        else next.push({ x0: r.x0, x1: r.x1, y0: y, y1: y, c: r.c, used: true });
+      });
+      open.forEach(function (o) { if (!o.used) rects.push(o); });
+      next.forEach(function (o) { o.used = false; });
+      open = next;
+    }
+    rects = rects.concat(open).filter(function (r) { var rh = r.y1 - r.y0 + 1, rw = r.x1 - r.x0 + 1; return (rh >= minThick && rw >= 2) || (rw >= minThick && rh >= 2); });
+    var charts = [];
+    function sameColor(a, b) { return Math.abs(a.c[0] - b.c[0]) + Math.abs(a.c[1] - b.c[1]) + Math.abs(a.c[2] - b.c[2]) <= 60; }
+    function group(keyFn, thickFn, posFn, orientation) {
+      var used = {};
+      rects.forEach(function (r, i) {
+        if (used[i]) return;
+        if (thickFn(r) < minThick) return;
+        var g = rects.filter(function (q, j) { return !used[j] && thickFn(q) >= minThick && sameColor(q, r) && Math.abs(keyFn(q) - keyFn(r)) <= 3; });
+        if (g.length < 4) return;
+        var th = g.map(thickFn), mt = median(th);
+        g = g.filter(function (q) { var t = thickFn(q); return t >= mt * 0.7 && t <= mt * 1.4; });
+        if (g.length < 4) return;
+        g.sort(function (a, b) { return posFn(a) - posFn(b); });
+        var gaps = []; for (var k = 1; k < g.length; k++) gaps.push(posFn(g[k]) - posFn(g[k - 1]));
+        var pitch = median(gaps);
+        if (pitch < mt) return;                                             // overlapping: not a bar series
+        // fill missing slots (a 0-unit month has no visible bar) so the month order stays right
+        var slots = [g[0]];
+        for (var k2 = 1; k2 < g.length; k2++) {
+          var miss = Math.round((posFn(g[k2]) - posFn(g[k2 - 1])) / pitch) - 1;
+          if (miss > 3) break;
+          for (var mm = 1; mm <= miss; mm++) {
+            var p0 = posFn(g[k2 - 1]) + pitch * mm;
+            slots.push(orientation === 'h' ? { x0: g[0].x0, x1: g[0].x0, y0: p0 - mt / 2, y1: p0 + mt / 2, empty: true } : { x0: p0 - mt / 2, x1: p0 + mt / 2, y0: g[0].y1, y1: g[0].y1, empty: true });
+          }
+          slots.push(g[k2]);
+        }
+        if (slots.filter(function (q) { return !q.empty; }).length < 4) return;
+        var lens = g.map(function (q) { return orientation === 'h' ? q.x1 - q.x0 + 1 : q.y1 - q.y0 + 1; });
+        if (median(lens) < (opts.minLen || 20)) return;
+        rects.forEach(function (q, j) { if (g.indexOf(q) >= 0) used[j] = true; });
+        var base = orientation === 'h' ? Math.min.apply(null, g.map(function (q) { return q.x0; })) : Math.max.apply(null, g.map(function (q) { return q.y1; }));
+        charts.push({
+          orientation: orientation, base: base, pitch: pitch, thick: mt, color: r.c,
+          bars: slots.map(function (q) { return { x0: q.x0, x1: q.x1, y0: q.y0, y1: q.y1, empty: !!q.empty, len: q.empty ? 0 : orientation === 'h' ? q.x1 - base + 1 : base - q.y0 + 1 }; })
+        });
+      });
+    }
+    group(function (q) { return q.x0; }, function (q) { return q.y1 - q.y0 + 1; }, function (q) { return (q.y0 + q.y1) / 2; }, 'h');
+    group(function (q) { return q.y1; }, function (q) { return q.x1 - q.x0 + 1; }, function (q) { return (q.x0 + q.x1) / 2; }, 'v');
+    return charts;
+  }
+
+  /** Reads one bar's OCR'd label ("सप्टेंबर-2026 874", "Sep-26 874", "874") into {key, year, value}. */
+  function parseBarLabel(text, refYear) {
+    var ln = buildLines(textToItems(String(text || '').replace(/\n/g, ' ')))[0];
+    if (!ln) return {};
+    var months = findMonths(ln, refYear);
+    var t = ln.text, out = {};
+    if (months.length) out.key = months[0].key;
+    var ym = /(?:^|[^\d])(20[1-3]\d)(?!\d)/.exec(t); if (ym) out.year = +ym[1];
+    var nums = findNumbers(ln, months).filter(function (n) {
+      if (/^20[1-3]\d$/.test(n.raw) && (!out.key || +n.raw === keyToParts(out.key).y) && out.year === +n.raw && t.slice(0, n.start).search(/[A-Za-zऀ-ॿ]/) >= 0 && !/\d\s*$/.test(t.slice(0, n.start).trim().slice(-1))) return false;
+      return true;
+    });
+    // the year printed next to the month is not the units
+    nums = nums.filter(function (n) { return !(out.year && n.v === out.year && /[-\/]\s*$/.test(t.slice(Math.max(0, n.start - 3), n.start))); });
+    if (nums.length) { var last = nums[nums.length - 1]; if (/^\d{1,3}(?:,\d{2,3})+$|^\d{1,7}(?:\.\d+)?$/.test(last.raw)) out.value = last.v; }
+    return out;
+  }
+
+  /** Axis tick labels ({pos, value}) → linear scale value = a + b·pos, keeping the model most ticks agree with (OCR slips drop out). */
+  function fitTicks(ticks) {
+    ticks = (ticks || []).filter(function (t) { return isFinite(t.value) && isFinite(t.pos); });
+    if (ticks.length < 2) return null;
+    var best = null;
+    for (var i = 0; i < ticks.length; i++) for (var j = i + 1; j < ticks.length; j++) {
+      var A = ticks[i], B = ticks[j]; if (Math.abs(B.pos - A.pos) < 3 || A.value === B.value) continue;
+      var b = (B.value - A.value) / (B.pos - A.pos), a = A.value - b * A.pos;
+      var span = Math.abs(b) * Math.abs(B.pos - A.pos);
+      var inl = ticks.filter(function (t) { return Math.abs(a + b * t.pos - t.value) <= Math.max(1, span * 0.03); });
+      if (!best || inl.length > best.inl.length) best = { a: a, b: b, inl: inl };
+    }
+    if (!best || best.inl.length < (ticks.length >= 4 ? 3 : 2)) return null;
+    var n = best.inl.length, sx = 0, sy = 0, sxx = 0, sxy = 0;
+    best.inl.forEach(function (t) { sx += t.pos; sy += t.value; sxx += t.pos * t.pos; sxy += t.pos * t.value; });
+    var d = n * sxx - sx * sx; if (!d) return { a: best.a, b: best.b, n: n };
+    var bb = (n * sxy - sx * sy) / d; return { a: (sy - bb * sx) / n, b: bb, n: n };
+  }
+
+  /**
+   * chart: {orientation, bars:[{len, end, text, empty}], ticks:[{pos, value}]}, opts: {billMonth, refYear}
+   * (end = the bar's far edge in page pixels: right edge for horizontal bars, top edge for vertical ones)
+   * → {months:[{key, units, unsure, method, alt}], notes:[]}
+   */
+  function readBarChart(chart, opts) {
+    opts = opts || {};
+    var refYear = opts.refYear || new Date().getFullYear(), notes = [];
+    var bars = chart.bars.map(function (b) { var p = parseBarLabel(b.text, refYear); return { len: b.len || 0, empty: !!b.empty, key: p.key, year: p.year, value: p.value }; });
+    var n = bars.length;
+    // 1. scale: units per unit of bar length, from the bars whose label shows a number
+    var pairs = bars.filter(function (b) { return b.value != null && b.value > 0 && b.len > 0; });
+    var k = pairs.length >= 2 ? median(pairs.map(function (b) { return b.value / b.len; })) : null;
+    if (k && pairs.length >= 3) {
+      var dev = pairs.filter(function (b) { return Math.abs(b.value - k * b.len) > Math.max(10, 0.08 * b.value); }).length;
+      if (dev > pairs.length / 2) { notes.push('Bar lengths do not match the printed numbers (axis may not start at 0): numbers used as printed.'); k = null; }
+    }
+    // no numbers on the bars (Adani-style charts): read the value axis instead
+    var axis = !k ? fitTicks(chart.ticks) : null;
+    if (axis) notes.push('No numbers printed on the bars: units read from the bar heights against the chart scale (approximate).');
+    // 2. months: consecutive, in either direction; anchored by what the labels say, else by the bill month
+    var bmI = opts.billMonth ? monthIndex(opts.billMonth) : null, cands = [];
+    [-1, 1].forEach(function (d) {
+      bars.forEach(function (b, i) { if (b.key) cands.push({ a: monthIndex(b.key) - d * i, d: d, src: 'label' }); });
+      if (bmI != null) {
+        if (d === -1) { cands.push({ a: bmI - 1, d: d, src: 'bill', bonus: 0.6 }); cands.push({ a: bmI, d: d, src: 'bill', bonus: 0.3 }); }
+        else { cands.push({ a: bmI - n, d: d, src: 'bill', bonus: 0.5 }); cands.push({ a: bmI - n + 1, d: d, src: 'bill', bonus: 0.4 }); }
+      }
+    });
+    var best = null, info = bars.some(function (b) { return b.key || b.year; });
+    cands.forEach(function (c) {
+      var sc = c.bonus || 0;
+      if (chart.orientation === 'h' && c.d === -1) sc += 0.2;               // MSEDCL lists the latest month on top
+      if (chart.orientation === 'v' && c.d === 1) sc += 0.2;                // column charts usually run old → new
+      bars.forEach(function (b, i) {
+        var idx = c.a + c.d * i;
+        if (b.key) sc += monthIndex(b.key) === idx ? 3 : -3;
+        if (b.year) sc += Math.floor(idx / 12) === b.year ? 1 : -1;
+      });
+      if (bmI != null && c.a + c.d * (n - 1) > bmI && c.a > bmI) sc -= 5;  // never after the bill month
+      if (!best || sc > best.sc) best = Object.assign({ sc: sc }, c);
+    });
+    var labelled = bars.filter(function (b) { return b.key || b.year; }).length;
+    // junk guard: a real history chart has several readable labels, or (labels unreadable) several numbers on one scale
+    if (!best || (info && (best.sc <= 1 || labelled < Math.min(3, n))) || (!info && (bmI == null || ((pairs.length < 4 || !k) && !fitTicks(chart.ticks))))) return { months: [], notes: [], score: 0 };
+    if (!info) notes.push('Month order assumed from the bill month (labels unreadable).');
+    var months = [];
+    bars.forEach(function (b, i) {
+      var key = keyFromIndex(best.a + best.d * i);
+      if (bmI != null && monthIndex(key) > bmI) return;
+      var raw = chart.bars[i], est = k ? Math.round(k * b.len) : axis && raw.end != null ? Math.max(0, Math.round(axis.a + axis.b * raw.end)) : null, m = null;
+      if (b.value != null) {
+        m = { key: key, units: b.value, unsure: false, method: 'bar chart', alt: [] };
+        if (est != null && Math.abs(b.value - est) > Math.max(10, 0.08 * Math.max(b.value, est))) { m.unsure = true; m.alt = [est]; }
+        if (b.key && monthIndex(b.key) !== monthIndex(key)) m.unsure = true;
+      } else if (est != null && (b.len > 0 || b.empty)) {
+        m = { key: key, units: est, unsure: true, method: 'bar length (number not printed)', alt: [] };
+        if (!axis) notes.push(monthLabel(key) + ': number not printed on the chart, estimated from the bar length as ' + est + '.');
+      }
+      if (m && plausibleUnits(m.units)) months.push(m);
+    });
+    return { months: months, notes: notes, scale: k, score: best.sc + months.length };
+  }
+
+  /** Adds chart months to a parsed bill (months already read from text win) and refreshes flags and warnings. */
+  function addChartMonths(parsed, res) {
+    if (!res || !res.months || !res.months.length) return parsed;
+    var have = {}; parsed.months.forEach(function (m) { have[m.key] = m; });
+    var added = 0;
+    res.months.forEach(function (m) {
+      var h = have[m.key];
+      if (!h) { parsed.months.push(m); added++; }
+      else if (h.units !== m.units && (h.alt || []).indexOf(m.units) < 0) (h.alt = h.alt || []).push(m.units);
+    });
+    parsed.months.sort(function (a, b) { return monthIndex(a.key) - monthIndex(b.key); });
+    parsed.warnings = parsed.warnings.filter(function (w) { return !/^(Only \d+ month|No month-wise|OCR unsure|Unusual value|Bar chart|Estimated from the graph)/.test(w); });
+    var fl = flagUnusual(parsed.months);
+    parsed.months.forEach(function (m) { m.unusual = !!fl[m.key]; });
+    monthWarnings(parsed.months).forEach(function (w) { parsed.warnings.push(w); });
+    (res.notes || []).forEach(function (n) { parsed.warnings.push('Bar chart: ' + n); });
+    parsed.cycle = detectCycle(parsed.months.map(function (m) { return m.key; }));
+    parsed.chartMonths = added;
+    return parsed;
+  }
+
+  function monthWarnings(months) {
+    var w = [];
+    var unsure = months.filter(function (m) { return m.unsure && !/bar length/.test(m.method || ''); }).map(function (m) { return monthLabel(m.key); });
+    var est = months.filter(function (m) { return /bar length/.test(m.method || ''); }).map(function (m) { return monthLabel(m.key); });
+    var odd = months.filter(function (m) { return m.unusual; }).map(function (m) { return monthLabel(m.key) + ' (' + m.units + ')'; });
+    if (est.length > 2) w.push('Estimated from the graph (no number printed): ' + est.join(', ') + ' — check against the bill.');
+    if (unsure.length) w.push('OCR unsure of units for ' + unsure.join(', ') + ' — check against the bill.');
+    if (odd.length) w.push('Unusual value for ' + odd.join(', ') + ' — far from this meter\'s normal level, possibly misread.');
+    if (months.length === 0) w.push('No month-wise units found.');
+    else if (months.length < 6) w.push('Only ' + months.length + ' month(s) of history found — check the bill.');
+    return w;
+  }
 
   /** OCR'd Marathi names can pick up stray Latin fragments ("रॉयल ASS सोसायटी"): keep the dominant script only. */
   function cleanName(name, source) {
@@ -679,7 +1049,7 @@
     var out = {};
     Object.keys(c.months || {}).forEach(function (k) {
       var m = c.months[k], f = [];
-      if (m.unsure) f.push('OCR unsure');
+      if (m.unsure) f.push(/bar length/.test(m.method || '') ? 'estimated from graph' : 'OCR unsure');
       if (fl[k]) f.push('unusual');
       if (Number(m.units) === 0) f.push('0 units');
       if (f.length) out[k] = f;
@@ -763,6 +1133,13 @@
     normToken: normToken,
     quality: quality,
     looksGarbled: looksGarbled,
+    decodeYogesh: decodeYogesh,
+    detectBars: detectBars,
+    parseBarLabel: parseBarLabel,
+    readBarChart: readBarChart,
+    fitTicks: fitTicks,
+    addChartMonths: addChartMonths,
+    isYogesh: isYogesh,
     _internal: { localizeLine: localizeLine,  findMonths: findMonths, findNumbers: findNumbers, findSanctionedLoad: findSanctionedLoad, findConsumerId: findConsumerId }
   };
 });

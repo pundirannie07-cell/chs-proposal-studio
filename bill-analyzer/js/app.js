@@ -122,10 +122,86 @@
     });
   }
 
+  /* ---- bar-chart history. Many bills (MSEDCL among them) show the 12-month history only as a bar chart drawn as shapes:
+   * the PDF has no text for it. Find the bars in the rendered page, OCR just the chart area, and give each bar its words. */
+  function ocrWords(canvas) {
+    var lang = state.ocrLang || 'eng+mar';
+    var job = ocrQueue.then(function () { return getOcrWorker(lang, null).then(function (w) { return w.worker.recognize(canvas); }); })
+      .then(function (res) { return ((res.data && res.data.words) || []).filter(function (wd) { return wd.text && wd.text.trim(); }); });
+    ocrQueue = job.catch(function () { });
+    return job;
+  }
+  function chartRegion(ch, W, H, S) {
+    var b = ch.bars, x0, x1, y0, y1;
+    if (ch.orientation === 'h') {
+      x0 = ch.base - 150 * S; x1 = Math.max.apply(null, b.map(function (q) { return q.x1; })) + 60 * S;
+      y0 = b[0].y0 - ch.pitch * 0.6 - 18 * S; y1 = b[b.length - 1].y1 + ch.pitch * 0.6 + 18 * S;  // room for the axis scale
+    } else {
+      x0 = b[0].x0 - ch.pitch * 0.6 - 45 * S; x1 = b[b.length - 1].x1 + ch.pitch * 0.6;
+      y0 = Math.min.apply(null, b.map(function (q) { return q.y0; })) - 40 * S; y1 = ch.base + 60 * S;
+    }
+    x0 = Math.max(0, Math.floor(x0)); y0 = Math.max(0, Math.floor(y0)); x1 = Math.min(W, Math.ceil(x1)); y1 = Math.min(H, Math.ceil(y1));
+    return { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
+  }
+  function assignWords(ch, words, S) {
+    ch.bars.forEach(function (bar) { bar.words = []; bar.end = ch.orientation === 'h' ? bar.x1 + 1 : bar.y0; });
+    ch.ticks = [];
+    words.forEach(function (wd) {
+      var cx = (wd.x0 + wd.x1) / 2, cy = (wd.y0 + wd.y1) / 2, best = null, bd = Infinity;
+      ch.bars.forEach(function (bar) {
+        var d = ch.orientation === 'h' ? Math.abs(cy - (bar.y0 + bar.y1) / 2) : Math.abs(cx - (bar.x0 + bar.x1) / 2);
+        if (d < bd) { bd = d; best = bar; }
+      });
+      if (best && bd <= ch.pitch * 0.5) best.words.push(wd);
+      else if (/^\d[\d,]*(\.\d+)?$/.test(digitFix(wd.text).trim())) {
+        // a number away from every bar: an axis tick (scale above/below horizontal bars, left of vertical ones)
+        var v = parseFloat(digitFix(wd.text).replace(/,/g, ''));
+        if (ch.orientation === 'h' && cx >= ch.base - 6 * S) ch.ticks.push({ pos: cx, value: v });
+        if (ch.orientation === 'v' && wd.x1 <= ch.bars[0].x0 + 2 * S) ch.ticks.push({ pos: cy, value: v });
+      }
+    });
+    var gapMax = 14 * S;
+    ch.bars.forEach(function (bar) {
+      var ws = bar.words;
+      if (ch.orientation === 'h') {
+        // label: the run of words that ends at the axis (stop at a wide gap: that is other text on the page);
+        // value printed at the bar's end, if any: words starting just after it
+        var left = ws.filter(function (wd) { return wd.x1 <= ch.base + 4 * S; }).sort(function (a, b) { return b.x1 - a.x1; }), run = [], edge = ch.base;
+        for (var i = 0; i < left.length; i++) { if (edge - left[i].x1 > gapMax) break; run.unshift(left[i]); edge = Math.min(edge, left[i].x0); }
+        var right = ws.filter(function (wd) { return wd.x0 >= bar.x1 - 2 * S && wd.x0 <= bar.x1 + 30 * S; }).sort(function (a, b) { return a.x0 - b.x0; }).slice(0, 1);
+        ws = run.concat(right);
+      } else {
+        ws = ws.slice().sort(function (a, b) { return (a.y0 - b.y0) || (a.x0 - b.x0); });
+      }
+      bar.text = ws.map(function (wd) { return digitFix(wd.text); }).join(' ');
+    });
+    return ch;
+  }
+  /** canvas: the page rendered at S px per PDF point. words: OCR words already read for this page (scanned pages), else null. */
+  async function readChartsOnCanvas(canvas, S, words) {
+    var g = canvas.getContext('2d'), img = g.getImageData(0, 0, canvas.width, canvas.height);
+    var charts = C.detectBars(img.data, canvas.width, canvas.height, { minRun: Math.round(2 * S), minThick: Math.round(2.5 * S), minLen: Math.round(10 * S) }).slice(0, 2);
+    for (var i = 0; i < charts.length; i++) {
+      var ch = charts[i], r = chartRegion(ch, canvas.width, canvas.height, S), ws;
+      if (words) ws = words.map(function (wd) { return { text: wd.text, x0: wd.bbox.x0, y0: wd.bbox.y0, x1: wd.bbox.x1, y1: wd.bbox.y1 }; })
+        .filter(function (wd) { return wd.x0 >= r.x && wd.x1 <= r.x + r.w && wd.y0 >= r.y && wd.y1 <= r.y + r.h; });
+      else {
+        // OCR only the chart area, with the bars painted white so they do not confuse the OCR
+        var cv = document.createElement('canvas'); cv.width = r.w; cv.height = r.h;
+        var cg = cv.getContext('2d'); cg.drawImage(canvas, r.x, r.y, r.w, r.h, 0, 0, r.w, r.h);
+        cg.fillStyle = '#fff'; ch.bars.forEach(function (q) { if (!q.empty) cg.fillRect(q.x0 - r.x - 1, q.y0 - r.y - 1, q.x1 - q.x0 + 3, q.y1 - q.y0 + 3); });
+        ws = (await ocrWords(cv)).map(function (wd) { return { text: wd.text, x0: wd.bbox.x0 + r.x, y0: wd.bbox.y0 + r.y, x1: wd.bbox.x1 + r.x, y1: wd.bbox.y1 + r.y }; });
+      }
+      assignWords(ch, ws, S);
+    }
+    return charts;
+  }
+
   async function readPdf(file, bill, forceOcr) {
     var data = new Uint8Array(await file.arrayBuffer());
     var pdf = await pdfjsLib.getDocument({ data: data }).promise;
     var items = [], ocrPages = 0, pages = Math.min(pdf.numPages, 8);
+    bill._charts = [];
     for (var p = 1; p <= pages; p++) {
       var page = await pdf.getPage(p);
       var vp = page.getViewport({ scale: 1 });
@@ -147,6 +223,15 @@
         var cv = document.createElement('canvas'); cv.width = svp.width; cv.height = svp.height;
         await page.render({ canvasContext: cv.getContext('2d'), viewport: svp }).promise;
         pageItems = await ocrCanvas(cv, p, function (pr) { setProgress(bill, (p - 1 + pr) / pages, 'OCR page ' + p + ' of ' + pages); });
+      }
+      if (p <= 2 && !forceOcr && chars >= 60) {
+        try {
+          var S = 3, cvp = page.getViewport({ scale: S });
+          var ccv = document.createElement('canvas'); ccv.width = cvp.width; ccv.height = cvp.height;
+          await page.render({ canvasContext: ccv.getContext('2d'), viewport: cvp }).promise;
+          setProgress(bill, p / pages, 'Looking for a consumption graph');
+          (await readChartsOnCanvas(ccv, S, null)).forEach(function (ch) { ch.page = p; bill._charts.push(ch); });
+        } catch (e) { console.warn('chart reading failed', e); }
       }
       items = items.concat(pageItems);
       setProgress(bill, p / pages);
@@ -178,6 +263,7 @@
       var isPdf = /pdf$/i.test(file.type) || /\.pdf$/i.test(file.name);
       var items = isPdf ? await readPdf(file, bill, opts.forceOcr) : await readImage(file, bill);
       bill.parsed = C.parseBill(items, { source: bill.method === 'PDF text' ? 'text' : 'ocr' });
+      applyCharts(bill);
       // Marathi PDFs made with old (non-Unicode) fonts give gibberish text, and some PDFs hide the history table
       // in a picture. If the text layer is garbled or found too little, read the page images with OCR and keep the better result.
       var weak = !bill.parsed.consumerId || bill.parsed.months.length < 3;
@@ -186,9 +272,12 @@
         setProgress(bill, 0, why);
         var prevMethod = bill.method;
         var ocrParsed = C.parseBill(await readPdf(file, bill, true), { source: 'ocr' });
-        if (C.quality(ocrParsed) > C.quality(bill.parsed) || bill.parsed.garbled) { bill.parsed = ocrParsed; bill.method = 'OCR (auto: ' + (bill.parsed.garbled ? 'old Marathi font' : 'text layer incomplete') + ')'; }
+        if (bill._chartRes) C.addChartMonths(ocrParsed, cloneRes(bill._chartRes));
+        var wasGarbled = bill.parsed.garbled;
+        if (C.quality(ocrParsed) > C.quality(bill.parsed) || wasGarbled) { bill.parsed = ocrParsed; bill.method = 'OCR (auto: ' + (wasGarbled ? 'old Marathi font' : 'text layer incomplete') + ')'; }
         else bill.method = prevMethod;
       }
+      delete bill._chartRes;
       bill.status = 'done';
       assignBill(bill);
     } catch (e) {
@@ -197,6 +286,22 @@
       bill.error = /password/i.test(e && e.message) ? 'This PDF is password-protected. Open it, print to PDF without a password, and upload again.' : (e && e.message) || 'Could not read this file';
     }
     renderAll(); save();
+  }
+
+  function cloneRes(r) { return { months: r.months.map(function (m) { return Object.assign({}, m, { alt: (m.alt || []).slice() }); }), notes: r.notes.slice() }; }
+  /** Turn the bar charts found on the bill into months (text-layer months win) and note it in the method. */
+  function applyCharts(bill) {
+    var best = null;
+    (bill._charts || []).forEach(function (ch) {
+      var res = C.readBarChart(ch, { billMonth: bill.parsed.billMonth, refYear: new Date().getFullYear() });
+      if (res.months.length && (!best || res.score > best.score)) best = res;
+    });
+    bill._chartRes = best;
+    if (best) {
+      C.addChartMonths(bill.parsed, cloneRes(best));
+      if (bill.parsed.chartMonths && bill.method && !/graph/.test(bill.method)) bill.method += ' + graph (OCR)';
+    }
+    delete bill._charts;
   }
 
   function rereadWithOcr(id) {
@@ -226,9 +331,36 @@
     }
     C.mergeIntoConsumer(c, bill);
     // a name read from a digital PDF is exact; an OCR'd name may be misread, so let the better source win
-    if (c.autoName && p.name && p.source === 'text' && c.nameSrc !== 'text') { c.meterName = p.name.slice(0, 40); c.nameSrc = 'text'; }
+    if (c.autoName && p.name && p.source === 'text' && c.nameSrc !== 'text') { c.meterName = c.baseName = p.name.slice(0, 40); c.nameSrc = 'text'; }
     if (!c.category) c.category = 'Residential';
+    if (p.site && !c.site) c.site = p.site;
+    distinguishNames();
+    latest12(c);
     bill.consumer = c.id;
+  }
+
+  /** One owner often has several meters (LOKNAGRI DEVELOPERS: A6/WATERPUMP, A7/WATERPUMP…): add the site to auto names that clash. */
+  function distinguishNames() {
+    var by = {};
+    state.consumers.forEach(function (c) { if (c.autoName) { var base = c.baseName || c.meterName; c.baseName = base; (by[base] = by[base] || []).push(c); } });
+    Object.keys(by).forEach(function (base) {
+      var list = by[base];
+      list.forEach(function (c) { c.meterName = (list.length > 1 && c.site ? c.site + ' – ' + base : base).slice(0, 60); });
+    });
+  }
+
+  /** The average uses the latest 12 months (6 bi-monthly bills); older months found on a bill (e.g. "same month last year")
+   * stay visible but unticked. A month the user ticked or unticked by hand is left alone. */
+  function latest12(c) {
+    var keys = Object.keys(c.months).sort(), limit = c.cycle === 2 ? 6 : 12;
+    var kept = 0;
+    keys.slice().reverse().forEach(function (k) {
+      var m = c.months[k];
+      if (m.userSet) { if (m.include) kept++; return; }
+      if (m.autoOld) { m.include = true; delete m.autoOld; }
+      if (m.include && kept >= limit) { m.include = false; m.autoOld = true; }
+      else if (m.include) kept++;
+    });
   }
 
   function mergeConsumers(into, from) {
@@ -299,7 +431,9 @@
       var rows = keys.map(function (k) {
         var m = c.months[k], b = billById(m.source);
         var conf = (m.conflicts || []).length ? ' <span class="pill warn" title="Other bills show: ' + esc(m.conflicts.map(function (x) { return x.units; }).join(', ')) + '">differs on another bill</span>' : '';
-        var zero = (flags[k] || []).map(function (f) { return ' <span class="pill warn" title="' + (f === 'unusual' ? 'Far from this meter\'s usual level: possibly misread' : f === 'OCR unsure' ? 'The two OCR passes disagreed: check this number on the bill' : 'Meter may have been faulty or premises vacant') + '">' + f + '</span>'; }).join('');
+        var zero = (flags[k] || []).map(function (f) { return ' <span class="pill warn" title="' + (f === 'unusual' ? 'Far from this meter\'s usual level: possibly misread' : f === 'OCR unsure' ? 'The OCR reading is uncertain: check this number on the bill' : f === 'estimated from graph' ? 'The bill shows this month only as a bar with no number: units estimated from the bar length (about ±1%)' : 'Meter may have been faulty or premises vacant') + '">' + f + '</span>'; }).join('');
+        if (m.autoOld) zero += ' <span class="pill" title="Only the latest 12 months are averaged. Tick the box to include it.">older than 12 months</span>';
+        else if (/graph|bar chart/.test(m.method || '') && !/bar length/.test(m.method || '')) zero += ' <span class="pill info" title="Read from the consumption graph on the bill">graph</span>';
         return '<tr class="' + (m.include ? '' : 'off') + (flags[k] ? ' flag' : '') + '"><td>' + C.monthLabel(k) + '</td>' +
           '<td class="num"><input class="u" type="number" min="0" step="any" value="' + esc(m.units) + '" data-c="' + c.id + '" data-k="' + k + '" data-f="units" aria-label="Units for ' + C.monthLabel(k) + '"></td>' +
           '<td><input type="checkbox" ' + (m.include ? 'checked' : '') + ' data-c="' + c.id + '" data-k="' + k + '" data-f="include" aria-label="Include ' + C.monthLabel(k) + '"></td>' +
@@ -440,7 +574,7 @@
     if (el.dataset.k) {
       var m = c.months[el.dataset.k];
       if (f === 'units') m.units = el.value === '' ? null : Number(el.value);
-      if (f === 'include') m.include = el.checked;
+      if (f === 'include') { m.include = el.checked; m.userSet = true; delete m.autoOld; }
     } else if (f === 'sanctionedLoad') c.sanctionedLoad = el.value === '' ? null : Number(el.value);
     else if (f === 'cycle') c.cycle = Number(el.value);
     else if (f === 'consumerId') {

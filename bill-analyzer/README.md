@@ -44,13 +44,35 @@ The parser recognises these history layouts:
 
 DISCOMs detected by name: MSEDCL, Tata Power, Adani, BEST, BESCOM, TPDDL, BSES, Torrent, TNPDCL, CESC, PSPCL, KSEB, the UP, Rajasthan, Gujarat, Karnataka, MP, Haryana, Telangana/AP DISCOMs and Goa. Any other bill is read with the generic rules.
 
+## Bills that show the history only as a graph
+
+Real MSEDCL bills print the last 11 months only as a bar chart (वीज वापर graph), drawn as shapes with no text behind it. Adani bills show a column chart with only an axis scale. The app reads these charts:
+
+1. It renders the page and finds the bars by colour.
+2. It reads each bar's label with OCR ("सप्टेंबर-2026 874").
+3. It checks every number against the bar's length; a misread number is flagged.
+4. When a bar has no number (MSEDCL cuts off the top bar's label, e.g. "ऑक्टोबर-2026…"), units are estimated from the bar length (about ±1%) and flagged **estimated from graph**.
+5. When no bar has a number, the axis scale (0, 250, 500…) converts bar lengths to units, and every month is flagged.
+
+| Example (A6 bill) | Source | Units |
+|---|---|---|
+| Nov-26 | readings table (एकूण वापर) | 895 |
+| Sep-26 | graph label | 874 |
+| Oct-26 | graph bar length (label cut off) | ≈ 893 |
+| Nov-25 | "same month last year" box | 839 (shown, not averaged) |
+
+**Latest 12 months.** The average uses the latest 12 months (6 for bi-monthly bills). Older months found on a bill stay visible, unticked, marked "older than 12 months". Tick one to include it.
+
+**Several meters, one owner.** When meters share an owner name, the meter name adds the first part of the address, e.g. "A6/WATERPUMP – LOKNAGRI DEVELOPERS".
+
 ## Marathi and Hindi bills
 
 | Bill type | How it is read |
 |---|---|
 | Digital PDF in Marathi | Read from the PDF's text. Devanagari digits (०-९), Marathi month names (ऑक्टो, नोव्हें, डिसें…) and labels (ग्राहक क्रमांक, मंजूर भार, वापर, रक्कम, बिलाचा महिना, दर संकेत, निवासी/घरगुती…) are mapped to the English fields. |
 | PDF with broken Marathi text | Many PDFs lose joined letters (ग्र, प्र) and the ि sign when their text is extracted. Matching tolerates these losses, so a damaged label like "\0ाहक क्र मांक" is still read as ग्राहक क्रमांक. |
-| Old-font Marathi PDF (Shivaji, Kruti Dev…) | The text layer is gibberish, so the app detects it and switches to OCR automatically. |
+| MSEDCL PDF in the old DVB-TTYogesh font | The text layer looks like gibberish ("¬îèîÙ´ø ´èøËîîëë´ø"). The app decodes it back to Marathi (ग्राहक क्रमांक) and reads it like any digital bill, with no OCR needed. |
+| Other old-font Marathi PDFs (Shivaji, Kruti Dev…) | The text layer is gibberish, so the app detects it and switches to OCR automatically. |
 | Photo or scan | OCR in English + मराठी (selectable: + हिन्दी, or English only). If the page uses Devanagari digits, a second Hindi-model pass re-checks every number. |
 
 **Safety checks.** OCR cannot read Devanagari digits perfectly, so every number it is unsure of is flagged:

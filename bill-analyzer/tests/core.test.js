@@ -215,5 +215,75 @@ r = C.parseText('ÄÖÆ¿Ö : 170099887766\nMeter No 987654321012\nPay 170099887
 eq('guessed id', r.consumerId, '170099887766');
 eq('guessed flagged', r.idGuessed, true);
 
+
+// 15. MSEDCL legacy "DVB-TTYogesh" font: the text layer is Latin-1 gibberish that decodes back to Marathi
+eq('yogesh: ग्राहक क्रमांक', C.decodeYogesh('¬îèîÙ´ø ´èøËîîëë´ø'), 'ग्राहक क्रमांक');
+eq('yogesh: मंजुर भार', C.decodeYogesh('Ëîëë²îõÏ ÊîîÏ'), 'मंजुर भार');
+eq('yogesh: नोव्हेंबर', C.decodeYogesh('ÆîîúÒÙúüÉîÏ'), 'नोव्हेंबर');
+eq('yogesh: दिनांक (pre-base ि)', C.decodeYogesh('ï¿Æîîë´ø'), 'दिनांक');
+eq('yogesh: मार्ग (reph)', C.decodeYogesh('Ëîî¬îì'), 'मार्ग');
+eq('yogesh: ASCII untouched', C.decodeYogesh('8.00 KW'), '8.00 KW');
+// A synthetic MSEDCL page as PDF.js returns it: legacy-font labels, plain ASCII values, bold text drawn twice
+const Y = (str, x, y, w) => ({ str, x, y, w: w || str.length * 4, h: 8, page: 1 });
+const yog = [
+  Y('Òîó²î ÇîõÏÒî·þî ¿úÌî´', 250, 9), Y('BILL OF SUPPLY FOR THE MONTH OF', 183, 31, 140), Y('- ÆîîúÒÙúüÉîÏ-2026', 335, 31),
+  Y('¬îèîÙ´ø ´èøËîîëë´ø', 15, 63, 55), Y('¬îèîÙ´ø ´èøËîîëë´ø', 14, 64, 55), Y(':', 74, 63, 2), Y('011122233344', 79, 64, 48), Y('01112223334', 81, 65, 44),
+  Y('¿úÌî´ø ï¿Æîîë´ø', 428, 71, 50), Y(':', 502, 71, 2), Y('27-11-2026', 523, 71, 40),
+  Y('SAMPLE HOUSING SOCIETY', 14, 80, 100), Y('B2/LIFT; SAMPLE NAGAR; PUNE 411001', 14, 92, 150),
+  Y('¿Ï Öîë´úø»î **', 14, 175, 50), Y(':', 71, 175, 2), Y('90/LT I Res 1-Phase', 76, 175, 80),
+  Y('Ëîëë²îõÏ ÊîîÏ', 268, 175, 50), Y(':', 352, 175, 2), Y('5.00 KW', 360, 175, 30),
+  Y('°îîÑîõ ïÏï¸ëë¬î', 21, 251, 40), Y('Ëîî¬îóÑî ïÏï¸ëë¬î', 84, 251, 45), Y('ÌîõïÆî¶', 227, 251, 20), Y('§´÷øºî ÒîîÇîÏ', 352, 251, 40),
+  Y('5120', 29, 266, 16), Y('4700', 94, 266, 16), Y('420', 229, 266, 12), Y('420', 364, 266, 12),
+  Y('Òîó²î ÒîîÇîÏ', 439, 394, 30), Y('ÆîîúÒÙúüÉîÏ', 442, 403, 30), Y('-', 468, 403, 3), Y('2025', 478, 403, 16), Y('388', 531, 403, 12),
+  Y('ÆîîúÒÙúüÉîÏ', 442, 413, 30), Y('-', 468, 413, 3), Y('2026', 478, 413, 16), Y('420', 531, 413, 12),
+  Y('o Beneficiary Name: MSEDCL o Beneficiary account no.: MSEDCL01011122233344', 25, 790, 300)
+];
+r = C.parseBill(yog, { today });
+eq('YOG legacy font noted', r.legacyFont, 'DVB-TTYogesh (decoded)');
+eq('YOG not garbled after decoding', r.garbled, false);
+eq('YOG consumer no (bold copy ignored)', r.consumerId, '011122233344');
+eq('YOG name under the number', r.name, 'SAMPLE HOUSING SOCIETY');
+eq('YOG site tag', r.site, 'B2/LIFT');
+eq('YOG sanctioned load (मंजुर भार)', r.sanctionedLoad, 5);
+eq('YOG category', r.category, 'Residential');
+eq('YOG bill date', r.billDate, '2026-11-27');
+eq('YOG bill month', r.billMonth, '2026-11');
+eq('YOG same-month-last-year box', r.months.map(m => m.key + ':' + m.units), ['2025-11:388', '2026-11:420']);
+
+// 16. Bar-chart history (MSEDCL draws it as shapes): pixels → bars → months
+const W = 300, H = 160, px = new Uint8ClampedArray(W * H * 4).fill(255);
+const lens = [150, 120, 0, 130, 110, 100];         // 3rd month: 0 units (no visible bar)
+lens.forEach((L, i) => { for (let y = 10 + i * 24; y < 10 + i * 24 + 14; y++) for (let x = 100; x < 100 + L; x++) { const o = (y * W + x) * 4; px[o] = 30; px[o + 1] = 100; px[o + 2] = 250; } });
+const found = C.detectBars(px, W, H, { minRun: 4, minThick: 6, minLen: 20 });
+eq('bars: one horizontal chart', found.length + ':' + (found[0] && found[0].orientation), '1:h');
+eq('bars: 6 slots incl. the empty one', found[0].bars.map(b => b.len), [150, 120, 0, 130, 110, 100]);
+const chart = { orientation: 'h', bars: [
+  { len: 300, text: 'ऑक्टोबर-2026...' }, { len: 291, text: 'सप्टेंबर-2026 874' }, { len: 285, text: 'ऑगस्ट-2026 855' }, { len: 269, text: 'जुलै-2026 808' },
+  { len: 277, text: 'जुन-2026 831' }, { len: 279, text: 'मे-2026 836' }, { len: 283, text: 'एप्रील-2026 850' }, { len: 251, text: 'मार्च-2026 753' },
+  { len: 287, text: 'फेब्रुवारी-2026 862' }, { len: 283, text: 'जानेवारी-2026 850' }, { len: 304, text: 'डिसेंबर-2025 911' }] };
+let cr = C.readBarChart(chart, { billMonth: '2026-11', refYear: 2026 });
+const ck = cr.months.map(m => m.key).sort();
+eq('chart: 11 months Dec-25..Oct-26', ck[0] + '..' + ck[10] + ':' + cr.months.length, '2025-12..2026-10:11');
+eq('chart: printed value used', cr.months.find(m => m.key === '2026-09').units, 874);
+const oct = cr.months.find(m => m.key === '2026-10');
+eq('chart: hidden value estimated from bar', Math.abs(oct.units - 900) <= 6 && oct.unsure && /bar length/.test(oct.method), true);
+chart.bars[3].text = 'जुलै-2026 308';               // an OCR slip (8→3) disagrees with its bar
+cr = C.readBarChart(chart, { billMonth: '2026-11', refYear: 2026 });
+eq('chart: misread caught by bar length', cr.months.find(m => m.key === '2026-07').unsure, true);
+eq('chart: no labels and no bill month → nothing', C.readBarChart({ orientation: 'h', bars: [{ len: 5, text: '' }, { len: 9, text: 'x' }, { len: 7, text: '' }, { len: 3, text: '' }] }, {}).months.length, 0);
+const p2 = { months: [{ key: '2026-11', units: 895 }], warnings: ['Only 1 month(s) of history found — check the bill.'] };
+C.addChartMonths(p2, cr);
+eq('chart months merged; warning refreshed', p2.months.length + ':' + p2.warnings.some(w => /^Only/.test(w)), '12:false');
+
+
+// 17. Adani-style column chart: no numbers on the bars, only the axis scale (0, 29, 58, 87, 116)
+eq('ticks: scale fitted, OCR slip ignored', (() => { const f = C.fitTicks([{ pos: 400, value: 0 }, { pos: 340, value: 29 }, { pos: 280, value: 58 }, { pos: 220, value: 81 }, { pos: 160, value: 116 }]); return Math.round(f.a + f.b * 250); })(), 73);
+const mons = ['Dec-25', 'Jan-26', 'Feb-26', 'Mar-26', 'Apr-26', 'May-26', 'Jun-26', 'Jul-26', 'Aug-26', 'Sep-26', 'Oct-26', 'Nov-26'];
+const ad = C.readBarChart({ orientation: 'v', ticks: [{ pos: 400, value: 0 }, { pos: 340, value: 29 }, { pos: 280, value: 58 }, { pos: 220, value: 87 }, { pos: 160, value: 116 }],
+  bars: mons.map((m, i) => ({ len: 100 + i, end: 400 - (100 + i), text: m })) }, { billMonth: '2026-11', refYear: 2026 });
+eq('ticks: 12 months from bar heights', ad.months.length, 12);
+eq('ticks: Dec-25 ≈ 48 units', ad.months.find(m => m.key === '2025-12').units, 48);
+eq('ticks: flagged as estimates', ad.months.every(m => m.unsure && /bar length/.test(m.method)), true);
+
 console.log(fails ? `\n${fails} FAILED` : '\nALL PASSED');
 process.exit(fails ? 1 : 0);

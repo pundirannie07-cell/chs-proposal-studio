@@ -187,7 +187,7 @@
           if (mo.conflicts && mo.conflicts.length) { cell.note = (flags[k] ? 'Check: ' + flags[k].join(', ') + '. ' : '') + 'Other bill(s) show: ' + mo.conflicts.map(function (x) { return x.units; }).join(', ') + '. The newest bill was used.'; conflicts.push(C.monthLabel(k)); }
         }
       });
-      Object.keys(c.months).sort().forEach(function (k) { if (!c.months[k].include) excluded.push(C.monthLabel(k) + ' (' + c.months[k].units + ')'); });
+      Object.keys(c.months).sort().forEach(function (k) { if (!c.months[k].include) excluded.push(C.monthLabel(k) + ' (' + c.months[k].units + (c.months[k].autoOld ? ', older than the latest 12 months' : '') + ')'); });
       var mRange = N ? colL(cc.m0) + r + ':' + colL(cc.m0 + N - 1) + r : null;
       var A = function (k) { return colL(k) + r; };
       row.getCell(cc.count).value = mRange ? { formula: 'COUNT(' + mRange + ')', result: z.count } : 0;
