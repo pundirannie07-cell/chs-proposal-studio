@@ -174,13 +174,17 @@
       row.getCell(2).value = c.meterName || '';
       row.getCell(3).value = String(c.consumerId || ''); row.getCell(3).numFmt = '@';
       row.getCell(cc.cycle).value = c.cycle || 1;
-      var excluded = [], conflicts = [];
+      var excluded = [], conflicts = [], flags = C.monthFlags(c), toCheck = [];
       months.forEach(function (k, j) {
         var mo = c.months[k], cell = row.getCell(cc.m0 + j);
         if (mo && mo.include && mo.units != null && mo.units !== '' && isFinite(mo.units)) {
           cell.value = Number(mo.units);
-          if (Number(mo.units) === 0) cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: ZERO_FILL } };
-          if (mo.conflicts && mo.conflicts.length) { cell.note = 'Other bill(s) show: ' + mo.conflicts.map(function (x) { return x.units; }).join(', ') + '. The newest bill was used.'; conflicts.push(C.monthLabel(k)); }
+          if (flags[k]) {
+            cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: ZERO_FILL } };
+            if (Number(mo.units) !== 0) toCheck.push(C.monthLabel(k) + ' (' + flags[k].join(', ') + ')');
+          }
+          if (flags[k] && !(mo.conflicts && mo.conflicts.length)) cell.note = 'Check against the bill: ' + flags[k].join(', ') + '.';
+          if (mo.conflicts && mo.conflicts.length) { cell.note = (flags[k] ? 'Check: ' + flags[k].join(', ') + '. ' : '') + 'Other bill(s) show: ' + mo.conflicts.map(function (x) { return x.units; }).join(', ') + '. The newest bill was used.'; conflicts.push(C.monthLabel(k)); }
         }
       });
       Object.keys(c.months).sort().forEach(function (k) { if (!c.months[k].include) excluded.push(C.monthLabel(k) + ' (' + c.months[k].units + ')'); });
@@ -201,6 +205,7 @@
       if (excluded.length) nt.push('Excluded: ' + excluded.join(', '));
       if (conflicts.length) nt.push('Bills disagree for ' + conflicts.join(', ') + ' (see cell notes)');
       if (z.load == null) nt.push('Sanctioned load missing');
+      if (toCheck.length) nt.push('Check against bill: ' + toCheck.join(', '));
       row.getCell(cc.notes).value = nt.join('; ');
       for (var k = 1; k <= cc.notes; k++) {
         var cell = row.getCell(k);
@@ -223,7 +228,7 @@
     styleRange(wc, tr, 1, tr, cc.notes, function (c) { c.font = { name: FONT, bold: true, size: 10 }; c.border = BORDER; c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: HEAD2 } }; });
 
     var lg = tr + 2;
-    [['Legend', true], ['Blue text = value read from a bill (edit it to correct a misread); green text = pulled from the report sheet; black = formula.', false], ['Yellow fill = assumption you can change. Orange fill = a month with 0 units: check whether the meter was faulty or the premises vacant.', false], ['Formulas: Average = Total units ÷ (Months counted × Billing cycle); DC kWp = Average ÷ $C$5; Recommended = MIN(DC kWp, Sanct. load) when $C$7 = "Yes"; AC kW = Recommended ÷ $C$6.', false]].forEach(function (t, i) {
+    [['Legend', true], ['Blue text = value read from a bill (edit it to correct a misread); green text = pulled from the report sheet; black = formula.', false], ['Yellow fill = assumption you can change. Orange fill = month to check: 0 units, a value far from the meter\'s usual level, or an OCR reading the app was unsure of (see the cell note).', false], ['Formulas: Average = Total units ÷ (Months counted × Billing cycle); DC kWp = Average ÷ $C$5; Recommended = MIN(DC kWp, Sanct. load) when $C$7 = "Yes"; AC kW = Recommended ÷ $C$6.', false]].forEach(function (t, i) {
       wc.mergeCells(lg + i, 1, lg + i, Math.max(12, cc.ac));
       var c = wc.getCell(lg + i, 1); c.value = t[0]; c.font = { name: FONT, size: 9, bold: t[1], color: { argb: 'FF444444' } };
     });
@@ -249,15 +254,15 @@
 
     /* ---------- Sheet 4: source log ---------- */
     var wl = wb.addWorksheet('Source Log', { views: [{ state: 'frozen', ySplit: 1 }] });
-    var lh = ['#', 'File name', 'Read by', 'DISCOM', 'Consumer No. found', 'Name on bill', 'Bill date', 'Bill month', 'Months captured', 'Period', 'Sanct. load found (kW)', 'Category found', 'Tariff text', 'Checks / warnings'];
-    var lw = [5, 34, 16, 16, 18, 28, 12, 11, 10, 18, 12, 14, 26, 60];
+    var lh = ['#', 'File name', 'Read by', 'Language', 'DISCOM', 'Consumer No. found', 'Name on bill', 'Bill date', 'Bill month', 'Months captured', 'Period', 'Sanct. load found (kW)', 'Category found', 'Tariff text', 'Checks / warnings'];
+    var lw = [5, 34, 22, 16, 16, 18, 28, 12, 11, 10, 18, 12, 14, 26, 60];
     lh.forEach(function (h, i) { var c = wl.getCell(1, i + 1); c.value = h; c.font = { name: FONT, bold: true, size: 10, color: { argb: 'FFFFFFFF' } }; c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: NAVY } }; c.alignment = { wrapText: true, vertical: 'middle' }; c.border = BORDER; wl.getColumn(i + 1).width = lw[i]; });
     state.bills.filter(function (b) { return b.status === 'done'; }).forEach(function (b, i) {
       var p = b.parsed, r = 2 + i;
-      var vals = [i + 1, b.fileName, b.method, p.discom, p.consumerId || '(not found)', p.name, p.billDate, p.billMonth ? C.monthLabel(p.billMonth) : '', p.months.length,
+      var vals = [i + 1, b.fileName, b.method, p.language || 'English', p.discom, p.consumerId || '(not found)', p.name, p.billDate, p.billMonth ? C.monthLabel(p.billMonth) : '', p.months.length,
         p.months.length ? C.monthLabel(p.months[0].key) + ' to ' + C.monthLabel(p.months[p.months.length - 1].key) : '', p.sanctionedLoad == null ? '' : p.sanctionedLoad, p.category || '', p.tariff || '', p.warnings.join(' | ')];
-      vals.forEach(function (v, k) { var c = wl.getCell(r, k + 1); c.value = v; c.font = { name: FONT, size: 10 }; c.border = BORDER; c.alignment = { wrapText: k === 13, vertical: 'top' }; });
-      wl.getCell(r, 5).numFmt = '@';
+      vals.forEach(function (v, k) { var c = wl.getCell(r, k + 1); c.value = v; c.font = { name: FONT, size: 10 }; c.border = BORDER; c.alignment = { wrapText: k === 14, vertical: 'top' }; });
+      wl.getCell(r, 6).numFmt = '@';
     });
     return { wb: wb, main: main };
   }

@@ -76,12 +76,139 @@
     return y;
   }
 
+
+  /* ------------------------------------------------------------------ Marathi / Hindi (Devanagari) support */
+  // Devanagari digits → ASCII, strip zero-width joiners, fix legacy vowel sign forms.
+  function normToken(s) {
+    s = String(s == null ? '' : s);
+    if (s.normalize) s = s.normalize('NFC');
+    return s.replace(/[\u200B-\u200D\uFEFF]/g, '')
+      .replace(/\u0906\u0945/g, '\u0911').replace(/\u0905\u0945/g, '\u0972')
+      .replace(/[\u0966-\u096F]/g, function (d) { return String(d.charCodeAt(0) - 0x0966); });
+  }
+  var DV = '\\u0900-\\u097F';
+  /* Real Marathi PDFs often lose glyphs: conjuncts (ग्र, प्र) and the pre-base sign ि come out as U+0000, reph (र्) vanishes,
+   * and words get split by stray spaces ("ऑक् टो"). fz() turns a Devanagari pattern into a tolerant one:
+   * vowel signs are optional, letters joined by a virama may be missing or lost (U+0000); standalone letters must match,
+   * and up to two spaces / lost glyphs may sit between letters. */
+  function fz(src) {
+    var out = '', chars = Array.from(src), prevVirama = false;
+    for (var i = 0; i < chars.length; i++) {
+      var c = chars[i], code = c.charCodeAt(0);
+      if (code < 0x0900 || code > 0x097F) { out += c; prevVirama = false; continue; }
+      var isVirama = code === 0x094D;
+      var isSign = (code <= 0x0903) || (code >= 0x093A && code <= 0x094F && code !== 0x093D) || (code >= 0x0951 && code <= 0x0957) || code === 0x0962 || code === 0x0963;
+      if (isVirama) { out += '(?:\u094D|\u0000)?[ ]{0,2}'; prevVirama = true; }
+      else if (isSign) out += '(?:' + c + '|\u0000)?';
+      else {
+        var nextVirama = chars[i + 1] === '\u094D';
+        // a letter inside a conjunct may be missing or lost (U+0000); a standalone letter must be present
+        out += '[ \u0000]{0,2}' + (prevVirama || nextVirama ? '(?:' + c + '|\u0000)?' : c);
+        prevVirama = false;
+      }
+    }
+    return out;
+  }
+  function W(src) { return new RegExp('(?<![' + DV + '])(?:' + fz(src) + ')(?![' + DV + '])', 'g'); }
+  // Ordered: longer / more specific phrases first. Every rule maps Marathi (and common Hindi) wording onto the
+  // English wording the parser already understands, so one set of rules serves every language.
+  var LOCAL_RULES = [
+    [W('महावितरण|महाराष्ट्र\\s*राज्य\\s*विद्युत\\s*वितरण(?:\\s*कंपनी)?(?:\\s*मर्यादित)?'), 'MSEDCL Mahavitaran'],
+    [W('बेस्ट\\s*उपक्रम'), 'BEST Undertaking'],
+    [W('टाटा\\s*पॉवर'), 'Tata Power'],
+    [W('अदानी\\s*इलेक्ट्रिसिटी'), 'Adani Electricity'],
+    [W('ग्राहक(?:ाचा)?\\s*(?:क्रमांक|क्र\\.?|नंबर|नं\\.?)|उपभोक्ता\\s*(?:संख्या|क्रमांक|सं\\.?|नंबर)'), 'Consumer No'],
+    [W('खाते\\s*क्रमांक|खाता\\s*(?:संख्या|क्रमांक|नंबर)'), 'Account No'],
+    [W('मीटर\\s*(?:क्रमांक|क्र\\.?|नंबर|संख्या)'), 'Meter No'],
+    [W('मंजूर\\s*(?:वीज\\s*)?(?:भार|लोड)|स्वीकृत\\s*(?:भार|लोड)|संस्वीकृत\\s*भार'), 'Sanctioned Load'],
+    [W('जोडलेला\\s*भार|जोड\\s*भार|संयोजित\\s*भार|जुड़ा\\s*भार'), 'Connected Load'],
+    [W('करार\\s*मागणी|अनुबंधित\\s*मांग|संविदा\\s*मांग'), 'Contract Demand'],
+    [W('के\\.?\\s*व्ही\\.?\\s*ए\\.?|केव्हीए'), 'KVA'],
+    [W('कि\\.?\\s*वॅ\\.?|किलोवॅट|किलोवाट|कि\\.?\\s*वा\\.?'), 'KW'],
+    [W('अश्वशक्ती|अश्वशक्ति|हॉर्स\\s*पॉवर'), 'HP'],
+    [W('(?:बिलाचा|देयकाचा|बिल|देयक)\\s*(?:महिना|माह|मास)'), 'Bill Month'],
+    [W('(?:बिलाची|देयकाची|बिल|देयक)\\s*(?:दिनांक|तारीख|दि\\.)'), 'Bill Date'],
+    [W('देय\\s*(?:दिनांक|तारीख)|अंतिम\\s*तिथि'), 'Due Date'],
+    [W('महिना|महीना|माह|मास'), 'Month'],
+    [W('(?:चालू|मागील|पूर्वीचे|मागचे|वर्तमान|पिछला|पिछली)\\s*(?:रीडिंग|रिडिंग|वाचन|पठन)|रीडिंग|रिडिंग|पठन'), 'Reading'],
+    [W('(?:चालू|एकूण|कुल)\\s*(?:वापर|खपत|उपभोग)|(?:वापरलेली|आकारलेली)\\s*(?:युनिट्स?|एकके)|आकारणी\\s*युनिट्स?'), 'Units Consumed'],
+    [W('वापर|युनिट्स?|युनिटस|यूनिट|एकके|एकक|खपत|उपभोग'), 'Units'],
+    [W('(?:बिलाची\\s*)?रक्कम|देय\\s*रक्कम|राशि|रुपये|रु\\.?'), 'Amount'],
+    [W('(?:ग्राहकाचे\\s*)?नाव|उपभोक्ता\\s*का\\s*नाम|नाम'), 'Name'],
+    [W('दर\\s*संकेत|दरसंकेत|वर्गवारी|प्रवर्ग|श्रेणी|टॅरिफ|टैरिफ|वापराचा\\s*प्रकार|उपयोग\\s*प्रकार'), 'Tariff'],
+    [W('बिगर\\s*घरगुती|अनिवासी|गैर\\s*घरेलू|अघरेलू'), 'Non-Domestic'],
+    [W('घरगुती|निवासी|रहिवासी|घरेलू|आवासीय'), 'Residential'],
+    [W('वाणिज्यिक|वाणिज्य|व्यावसायिक|व्यवसायिक|व्यापारी'), 'Commercial'],
+    [W('औद्योगिक'), 'Industrial'],
+    [W('कृषी|कृषि|शेती'), 'Agricultural'],
+    [W('सार्वजनिक\\s*(?:सेवा|पाणीपुरवठा|पाणी\\s*पुरवठा)|पथदिवे'), 'Public Service'],
+    [W('सामायिक|सामाईक|कॉमन'), 'Common Area'],
+    [W('जानेवारी|जान्युआरी|जनवरी|जाने\\.?'), 'Jan'],
+    [W('फेब्रुवारी|फेब्रुअरी|फ़रवरी|फरवरी|फेब्रु\\.?'), 'Feb'],
+    [W('मार्च'), 'Mar'],
+    [W('एप्रिल|अप्रैल|एप्रि\\.?'), 'Apr'],
+    [W('मे|मई'), 'May'],
+    [W('जून'), 'Jun'],
+    [W('जुलै|जुलाई'), 'Jul'],
+    [W('ऑगस्ट|ऑगस्त|अगस्त|ऑग\\.?'), 'Aug'],
+    [W('सप्टेंबर|सितंबर|सितम्बर|सप्टें\\.?|सप्टे\\.?'), 'Sep'],
+    [W('ऑक्टोबर|ऑक्टोंबर|अक्टूबर|अक्तूबर|ऑक्टो\\.?'), 'Oct'],
+    [W('नोव्हेंबर|नवंबर|नवम्बर|नोव्हें\\.?|नोव्हे\\.?'), 'Nov'],
+    [W('डिसेंबर|दिसंबर|दिसम्बर|डिसें\\.?|डिसे\\.?'), 'Dec']
+  ];
+  var HAS_DV = /[\u0900-\u097F]/;
+
+  // Replace inside a built line while keeping every character's x position (needed for column matching).
+  function replaceInLine(ln, re, repl) {
+    var text = ln.text, out = '', xs = [], last = 0, m;
+    re.lastIndex = 0;
+    while ((m = re.exec(text))) {
+      if (!m[0].length) { re.lastIndex++; continue; }
+      out += text.slice(last, m.index); Array.prototype.push.apply(xs, ln.xs.slice(last, m.index));
+      var x0 = ln.xs[m.index], x1 = ln.xs[m.index + m[0].length - 1];
+      var r = repl;
+      // keep a word gap when the replacement would glue onto an ASCII letter or digit
+      if (r && /[A-Za-z0-9]$/.test(out)) r = ' ' + r;
+      if (r && /^[A-Za-z]/.test(text.slice(m.index + m[0].length))) r = r + ' ';
+      for (var i = 0; i < r.length; i++) xs.push(r.length > 1 ? x0 + (x1 - x0) * i / (r.length - 1) : (x0 + x1) / 2);
+      out += r; last = m.index + m[0].length;
+    }
+    if (!last) return false;
+    out += text.slice(last); Array.prototype.push.apply(xs, ln.xs.slice(last));
+    ln.text = out; ln.xs = xs; return true;
+  }
+
+  function localizeLine(ln) {
+    var hit = false;
+    if (HAS_DV.test(ln.text)) for (var i = 0; i < LOCAL_RULES.length; i++) if (replaceInLine(ln, LOCAL_RULES[i][0], LOCAL_RULES[i][1])) hit = true;
+    replaceInLine(ln, /[\u0000\uFFFD]+/g, ''); // drop lost-glyph markers left over
+    return hit;
+  }
+
+  function detectLanguage(rawText) {
+    var dv = (rawText.match(/[\u0900-\u097F]/g) || []).length, lat = (rawText.match(/[A-Za-z]/g) || []).length;
+    if (!dv) return 'English';
+    if (/[\u0933\u0931]|आहे|आणि|करावे|ग्राहक|महावितरण|देयक|वापर/.test(rawText)) return dv > lat ? 'Marathi' : 'Marathi + English';
+    return dv > lat ? 'Hindi' : 'Hindi + English';
+  }
+
+  // PDFs made with old non-Unicode Marathi fonts (Shivaji, Kruti Dev…) come out as Latin-1 gibberish.
+  function looksGarbled(rawText) {
+    var t = rawText.replace(/\s/g, ''); if (t.length < 40) return false;
+    var odd = (t.match(/[\u00C0-\u00FF\u0152-\u02FF]/g) || []).length;
+    return odd / t.length > 0.06;
+  }
+
+  function quality(p) { return (p.months ? p.months.length : 0) * 2 + (p.consumerId ? 6 : 0) + (p.sanctionedLoad != null ? 2 : 0); }
+
   /* ------------------------------------------------------------------ line building */
   /** items: [{str, x, y, w, h, page}] with y measured from the top of the page. */
   function buildLines(items) {
     var pages = {};
     items.forEach(function (it) {
-      if (!it || !it.str || !String(it.str).trim()) return;
+      if (!it || !it.str) return;
+      var str = normToken(it.str); if (!str.trim()) return;
+      it = Object.assign({}, it, { str: str });
       var p = it.page || 1; (pages[p] = pages[p] || []).push(it);
     });
     var lines = [];
@@ -112,6 +239,8 @@
         for (var c = 0; c < s.length; c++) { text += s[c]; xs.push(t.x + (c + 0.5) * (w / s.length)); }
       });
       ln.text = text; ln.xs = xs;
+      ln.raw = text;
+      localizeLine(ln);
     });
     return lines;
   }
@@ -167,7 +296,9 @@
       var s = m.index, e = s + m[0].length;
       if (months && months.some(function (mo) { return s < mo.end && e > mo.start; })) continue;
       var sp = spanX(ln, s, e);
-      out.push({ v: num(m[0]), raw: m[0], start: s, end: e, cx: sp.cx, x0: sp.x0, x1: sp.x1 });
+      var tok = null;
+      for (var ti = 0; ti < (ln.toks || []).length; ti++) { var t = ln.toks[ti]; if (sp.cx >= t.x - 1 && sp.cx <= t.x + (t.w || 0) + 1) { tok = t; break; } }
+      out.push({ v: num(m[0]), raw: m[0], start: s, end: e, cx: sp.cx, x0: sp.x0, x1: sp.x1, unsure: !!(tok && tok.unsure) });
     }
     return out;
   }
@@ -228,7 +359,7 @@
             pick = match || r.seg[2]; method = 'row+readings';
           }
         }
-        if (pick && plausibleUnits(pick.v)) found.push({ key: r.key, units: pick.v, method: method, line: r.line, score: method === 'row+header' ? 3 : 2 });
+        if (pick && plausibleUnits(pick.v)) found.push({ key: r.key, units: pick.v, unsure: pick.unsure, method: method, line: r.line, score: method === 'row+header' ? 3 : 2 });
       });
     });
     return found;
@@ -265,7 +396,7 @@
       }
       if (!best) return;
       c.months.forEach(function (mo, k) {
-        if (best.map[k]) found.push({ key: mo.key, units: best.map[k].v, method: 'column', line: best.line, score: 4 });
+        if (best.map[k]) found.push({ key: mo.key, units: best.map[k].v, unsure: best.map[k].unsure, method: 'column', line: best.line, score: 4 });
       });
     });
     return found;
@@ -291,7 +422,7 @@
             if (dx <= tol && plausibleUnits(n.v) && (!best || dy < best.dy)) best = { n: n, dy: dy, line: j };
           });
         }
-        if (best) found.push({ key: mo.key, units: best.n.v, method: 'chart', line: best.line, score: 1 });
+        if (best) found.push({ key: mo.key, units: best.n.v, unsure: best.n.unsure, method: 'chart', line: best.line, score: 1 });
       });
     });
     return found;
@@ -376,7 +507,7 @@
   }
 
   function findName(text) {
-    var m = /(?:consumer\s*name|name\s*of\s*(?:the\s*)?consumer|customer\s*name|\bname)\s*[:\-]\s*([A-Za-z][A-Za-z .&\/,'()\-]{2,70})/i.exec(text);
+    var m = /(?:consumer\s*name|name\s*of\s*(?:the\s*)?consumer|customer\s*name|\bname)\s*[:\-]\s*([A-Za-z\u0900-\u097F][A-Za-z\u0900-\u097F .&\/,'()\-]{2,70})/i.exec(text);
     if (!m) return '';
     return m[1].split(/\s{2,}|(?:address|consumer\s*no|bill\s*(?:month|date|no|period)|ca\s*no|account\s*no|tariff|meter\s*no|sanction)/i)[0].trim().replace(/[,\-]+$/, '').trim();
   }
@@ -431,6 +562,7 @@
     var refYear = today.getFullYear();
     var lines = buildLines(items);
     var text = lines.map(function (l) { return l.text; }).join('\n');
+    var rawText = lines.map(function (l) { return l.raw; }).join('\n');
     var ctx = lines.map(function (ln) { var mo = findMonths(ln, refYear); return { months: mo, nums: findNumbers(ln, mo) }; });
 
     var cand = [].concat(columnStrategy(lines, ctx), rowStrategy(lines, ctx, refYear));
@@ -441,7 +573,7 @@
     cand.forEach(function (c) {
       if (monthIndex(c.key) > maxIdx) return;
       var cur = byKey[c.key];
-      if (!cur || c.score > cur.score) byKey[c.key] = { key: c.key, units: c.units, method: c.method, score: c.score, alt: cur ? (cur.alt || []).concat([cur.units]) : [] };
+      if (!cur || c.score > cur.score) byKey[c.key] = { key: c.key, units: c.units, unsure: !!c.unsure, method: c.method, score: c.score, alt: cur ? (cur.alt || []).concat([cur.units]) : [] };
       else if (cur.units !== c.units) cur.alt.push(c.units);
     });
 
@@ -460,15 +592,22 @@
     }
     var months = Object.keys(byKey).sort().map(function (k) {
       var b = byKey[k];
-      return { key: k, units: b.units, method: b.method, alt: (b.alt || []).filter(function (a, i, arr) { return a !== b.units && arr.indexOf(a) === i; }) };
+      return { key: k, units: b.units, unsure: !!b.unsure, method: b.method, alt: (b.alt || []).filter(function (a, i, arr) { return a !== b.units && arr.indexOf(a) === i; }) };
     });
 
-    var idInfo = findConsumerId(lines);
+    var idInfo = findConsumerId(lines) || guessConsumerId(text);
     var load = findSanctionedLoad(text);
     var cat = findCategory(lines, text);
     var billDate = findBillDate(text, refYear);
 
     if (!idInfo) warnings.push('Consumer number not found — please type it in.');
+    else if (idInfo.guessed) warnings.push('Consumer number ' + idInfo.value + ' was guessed (label unreadable) — please confirm.');
+    var fl = flagUnusual(months);
+    months.forEach(function (m) { if (fl[m.key]) m.unusual = true; });
+    var unsure = months.filter(function (m) { return m.unsure; }).map(function (m) { return monthLabel(m.key); });
+    var odd = months.filter(function (m) { return m.unusual; }).map(function (m) { return monthLabel(m.key) + ' (' + m.units + ')'; });
+    if (unsure.length) warnings.push('OCR unsure of units for ' + unsure.join(', ') + ' — check against the bill.');
+    if (odd.length) warnings.push('Unusual value for ' + odd.join(', ') + ' — far from this meter\'s normal level, possibly misread.');
     if (!load) warnings.push('Sanctioned load not found.');
     if (months.length === 0) warnings.push('No month-wise units found.');
     else if (months.length < 6) warnings.push('Only ' + months.length + ' month(s) of history found — check the bill.');
@@ -478,7 +617,9 @@
     return {
       consumerId: idInfo ? idInfo.value : '',
       idLabel: idInfo ? idInfo.label : '',
-      name: findName(text),
+      idGuessed: !!(idInfo && idInfo.guessed),
+      source: opts.source || 'text',
+      name: cleanName(findName(text), opts.source),
       sanctionedLoad: load ? load.value : null,
       loadSource: load ? load.source : '',
       category: cat ? cat.category : null,
@@ -489,9 +630,61 @@
       months: months,
       cycle: detectCycle(months.map(function (m) { return m.key; })),
       warnings: warnings,
-      text: text,
+      text: rawText,
+      normalizedText: text,
+      language: detectLanguage(rawText),
+      garbled: looksGarbled(rawText),
       lineCount: lines.length
     };
+  }
+
+
+
+  /** OCR'd Marathi names can pick up stray Latin fragments ("रॉयल ASS सोसायटी"): keep the dominant script only. */
+  function cleanName(name, source) {
+    if (!name || source !== 'ocr') return name;
+    var words = name.split(/\s+/), dv = words.filter(function (w) { return HAS_DV.test(w); }).length;
+    if (dv === 0 || dv === words.length) return name;
+    var keepDv = dv >= words.length / 2;
+    return words.filter(function (w) { return keepDv ? HAS_DV.test(w) || /^[^A-Za-z]*$/.test(w) : !HAS_DV.test(w); }).join(' ');
+  }
+
+  /** Months whose units sit far from the meter's normal level (median of non-zero months): likely misreads. */
+  function flagUnusual(list) {
+    var vals = list.map(function (m) { return Number(m.units); }).filter(function (v) { return isFinite(v) && v > 0; });
+    var out = {};
+    if (vals.length < 4) return out;
+    var med = median(vals);
+    list.forEach(function (m) { var v = Number(m.units); if (isFinite(v) && v > 0 && (v < med * 0.35 || v > med * 3)) out[m.key] = true; });
+    return out;
+  }
+
+  /** When the consumer-number label is unreadable, take the 9–13 digit number that repeats most on the bill. */
+  function guessConsumerId(text) {
+    var re = /(?<![\d\-\/.,])(\d{9,13})(?![\d\-\/.,])/g, m, counts = {}, first = {};
+    while ((m = re.exec(text))) {
+      var before = text.slice(Math.max(0, m.index - 24), m.index);
+      if (/meter|mobile|phone|tel|ph\.?|contact|gst|pan|receipt|txn|transaction|bill\s*no|invoice|ifsc|a\/c\s*no\s*of\s*bank|helpline|toll/i.test(before)) continue;
+      counts[m[1]] = (counts[m[1]] || 0) + 1; if (first[m[1]] == null) first[m[1]] = m.index;
+    }
+    var keys = Object.keys(counts); if (!keys.length) return null;
+    keys.sort(function (a, b) { return counts[b] - counts[a] || first[a] - first[b]; });
+    return { value: keys[0], label: 'guessed', guessed: true, score: 0 };
+  }
+
+  /** Per-month review flags for a merged consumer: unsure (OCR passes disagreed), unusual (outlier), zero. */
+  function monthFlags(c) {
+    var keys = Object.keys(c.months || {}).filter(function (k) { return c.months[k].include; });
+    var fl = flagUnusual(keys.map(function (k) { return { key: k, units: c.months[k].units }; }));
+    var out = {};
+    Object.keys(c.months || {}).forEach(function (k) {
+      var m = c.months[k], f = [];
+      if (m.unsure) f.push('OCR unsure');
+      if (fl[k]) f.push('unusual');
+      if (Number(m.units) === 0) f.push('0 units');
+      if (f.length) out[k] = f;
+    });
+    return out;
   }
 
   /* ------------------------------------------------------------------ grouping & sizing */
@@ -512,11 +705,16 @@
     consumer.months = consumer.months || {};
     p.months.forEach(function (m) {
       var ex = consumer.months[m.key];
-      if (!ex) { consumer.months[m.key] = { units: m.units, include: true, source: bill.id, recency: recency, method: m.method, conflicts: [] }; return; }
-      if (ex.units === m.units) return;
-      if (recency > (ex.recency || '')) {
+      var src = p.source || 'text';
+      if (!ex) { consumer.months[m.key] = { units: m.units, include: true, source: bill.id, recency: recency, method: m.method, srcType: src, unsure: !!m.unsure, conflicts: [] }; return; }
+      if (ex.units === m.units) { if (ex.unsure && !m.unsure) ex.unsure = false; return; } // a second reading confirms it
+      var exType = ex.srcType || 'text', take;
+      if (src !== exType) take = src === 'text';                       // exact digital text beats OCR
+      else if (recency !== (ex.recency || '')) take = recency > (ex.recency || ''); // newer bill wins
+      else take = ex.unsure && !m.unsure;                              // same bill date: the surer reading wins
+      if (take) {
         ex.conflicts.push({ units: ex.units, source: ex.source });
-        ex.units = m.units; ex.source = bill.id; ex.recency = recency; ex.method = m.method;
+        ex.units = m.units; ex.source = bill.id; ex.recency = recency; ex.method = m.method; ex.srcType = src; ex.unsure = !!m.unsure;
       } else ex.conflicts.push({ units: m.units, source: bill.id });
     });
     return consumer;
@@ -553,6 +751,8 @@
     mergeIntoConsumer: mergeIntoConsumer,
     sizeConsumer: sizeConsumer,
     unionMonths: unionMonths,
+    monthFlags: monthFlags,
+    flagUnusual: flagUnusual,
     classifyCategory: classifyCategory,
     normId: normId,
     monthLabel: monthLabel,
@@ -560,6 +760,9 @@
     monthIndex: monthIndex,
     keyFromIndex: keyFromIndex,
     round: round,
-    _internal: { findMonths: findMonths, findNumbers: findNumbers, findSanctionedLoad: findSanctionedLoad, findConsumerId: findConsumerId }
+    normToken: normToken,
+    quality: quality,
+    looksGarbled: looksGarbled,
+    _internal: { localizeLine: localizeLine,  findMonths: findMonths, findNumbers: findNumbers, findSanctionedLoad: findSanctionedLoad, findConsumerId: findConsumerId }
   };
 });

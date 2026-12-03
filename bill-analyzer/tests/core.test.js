@@ -111,5 +111,109 @@ eq('conflict recorded', cons.months['2026-10'].conflicts.length, 1);
 // bi-monthly
 eq('bimonthly detect', C.parseText(`Consumer No: 445566778899\nMonth Units\nFeb-26 600\nApr-26 640\nJun-26 700\nAug-26 660`, { today }).cycle, 2);
 
+
+// 7. Fully Marathi MSEDCL bill, Devanagari digits and Marathi month names
+const marathi = `महाराष्ट्र राज्य विद्युत वितरण कंपनी मर्यादित
+वीज देयक
+ग्राहक क्रमांक : ०२०१०७१३२२७०        बिल दिनांक : ०५-११-२०२६
+ग्राहकाचे नाव : रॉयल मेडोज को-ऑप हौसिंग सोसायटी
+दर संकेत : ९० एलटी I निवासी           मंजूर भार (कि.वॅ.) : १८.००
+बिलाचा महिना : ऑक्टो-२०२६           चालू वापर : २४१०
+मागील वापराचा तपशील
+महिना        वापर (युनिट)      रक्कम (रु.)
+ऑक्टो-२६      २४१०           २१,५६०.००
+सप्टें-२६      २२९५           २०,११०.५०
+ऑग-२६        २३५०           २०,६००.००
+जुलै-२६       २१९८           १९,३५०.००
+जून-२६        २५०१           २२,०१०.००
+मे-२६         २६९०           २३,४००.००
+एप्रि-२६      २५८०           २२,७००.००
+मार्च-२६      २२६०           १९,८८०.००
+फेब्रु-२६     २१०५           १८,५००.००
+जाने-२६      २१५०           १८,९००.००
+डिसें-२५      २२३०           १९,६००.००
+नोव्हें-२५    २३२९           २०,४८०.००`;
+r = C.parseText(marathi, { today });
+eq('MR id (Devanagari digits)', r.consumerId, '020107132270');
+eq('MR sanctioned load', r.sanctionedLoad, 18);
+eq('MR category', r.category, 'Residential');
+eq('MR discom', r.discom, 'MSEDCL');
+eq('MR language', r.language, 'Marathi');
+eq('MR months', r.months.length, 12);
+eq('MR Oct-26 units (not amount)', r.months[11].units, 2410);
+eq('MR Nov-25 units', r.months[0].units, 2329);
+eq('MR bill date', r.billDate, '2026-11-05');
+eq('MR name kept in Marathi', r.name, 'रॉयल मेडोज को-ऑप हौसिंग सोसायटी');
+eq('MR avg = English bill avg', C.round(r.months.reduce((a, m) => a + m.units, 0) / r.months.length, 2), 2341.5);
+
+// 8. Bilingual bill (Marathi labels + English values), months across columns, commercial
+const bi = `MSEDCL महावितरण
+ग्राहक क्रमांक / Consumer No: 170012345678     मंजूर भार / Sanctioned Load: 7.5 KW
+वर्गवारी : बिगर घरगुती (LT II)
+महिना     Jun-26   Jul-26   Aug-26   Sep-26   Oct-26
+वापर      640      655      610      598      701
+रक्कम     7,210    7,380    6,900    6,750    7,910`;
+r = C.parseText(bi, { today });
+eq('BI id', r.consumerId, '170012345678');
+eq('BI load', r.sanctionedLoad, 7.5);
+eq('BI category non-domestic', r.category, 'Commercial');
+eq('BI units row chosen over amount row', units(r), ['Jun-26:640','Jul-26:655','Aug-26:610','Sep-26:598','Oct-26:701']);
+
+// 9. Hindi bill (UP/Delhi style)
+const hi = `उपभोक्ता संख्या : 4455667788      स्वीकृत भार : 3 किलोवाट
+श्रेणी : घरेलू
+माह        खपत (यूनिट)
+जुलाई-26    310
+अगस्त-26    298
+सितंबर-26   305
+अक्टूबर-26  280`;
+r = C.parseText(hi, { today });
+eq('HI id', r.consumerId, '4455667788');
+eq('HI load', r.sanctionedLoad, 3);
+eq('HI category', r.category, 'Residential');
+eq('HI months', units(r), ['Jul-26:310','Aug-26:298','Sep-26:305','Oct-26:280']);
+
+// 10. Word boundaries: "वापराचा प्रकार" is a tariff label, "मे." (M/s) is not a month
+eq('MR boundary: tariff label', C.parseText('वापराचा प्रकार : घरगुती', { today }).category, 'Residential');
+eq('garbled legacy-font text detected', C.looksGarbled('ÄÖÆ¿Ö ÛÖÏ¿Ö ¯ÖÖ¾Ö ¿ÖÖ¾Ö ÄÖÆ¿Ö ÛÖÏ¿Ö ¯ÖÖ¾Ö ¿ÖÖ¾Ö 020107132270'), true);
+eq('normal text not garbled', C.looksGarbled(msedcl), false);
+
+
+// 11. Broken-glyph Marathi PDF text (lost conjuncts / ि as U+0000, split words) — as PDF.js really returns it
+const broken = [
+  'महारा\u0000्र राज्  य \u0000व\u0000ुत \u0000वतरण कंपनी मया\u0000\u0000दत',
+  '\u0000ाहक क्र  मांक : 020107132261  \u0000बल \u0000दनांक : 05-11-2026',
+  '\u0000ाहकाचे नाव : रॉयल मेडोज सोसायटी  \u0000बलाचा म\u0000हना : ऑक् टो-2026',
+  'दर संकेत : 90 एलटी I \u0000नवासी  मंजूर भार (\u0000क.वॅ.) : 18.00',
+  'म\u0000हना  वापर (यु\u0000नट)  रक् कम (रु .)',
+  'ऑक् टो-26  5300 47,560.00', 'सप् ट\u0000-26  5120 45,110.50', 'ऑग-26  5260 46,600.00', 'जुलै-26  5010 44,350.00',
+  'जून-26  5480 48,010.00', 'मे-26  5690 50,400.00', 'ए\u0000\u0000-26  5580 49,700.00', 'माच\u0000-26  5160 45,880.00',
+  'फे\u0000ु-26  4905 43,500.00', 'जाने-26  4950 43,900.00', '\u0000डस\u0000-25  5230 46,600.00', 'नोव् ह\u0000-25  5279 46,480.00'].join('\n');
+r = C.parseText(broken, { today });
+eq('BROKEN id', r.consumerId, '020107132261');
+eq('BROKEN load', r.sanctionedLoad, 18);
+eq('BROKEN category', r.category, 'Residential');
+eq('BROKEN all 12 months', r.months.length, 12);
+eq('BROKEN avg = 5247', C.round(r.months.reduce((a, m) => a + m.units, 0) / 12, 2), 5247);
+
+// 12. Digital text beats OCR for the same month, whatever the upload order
+cons = { months: {} };
+C.mergeIntoConsumer(cons, { id: 'ocr', parsed: { source: 'ocr', billDate: '2026-11-05', months: [{ key: '2026-10', units: 4300, unsure: true }, { key: '2026-09', units: 5120 }] } });
+C.mergeIntoConsumer(cons, { id: 'pdf', parsed: { source: 'text', billDate: '2026-11-05', months: [{ key: '2026-10', units: 5300 }, { key: '2026-09', units: 5120 }] } });
+eq('text beats OCR', cons.months['2026-10'].units, 5300);
+eq('OCR value kept as conflict', cons.months['2026-10'].conflicts[0].units, 4300);
+eq('replaced value no longer unsure', cons.months['2026-10'].unsure, false);
+C.mergeIntoConsumer(cons, { id: 'ocr2', parsed: { source: 'ocr', billDate: '2026-12-05', months: [{ key: '2026-10', units: 53 }] } });
+eq('newer OCR does not override digital text', cons.months['2026-10'].units, 5300);
+
+// 13. Outliers flagged (likely misreads), normal seasonal swing not flagged
+const fl = C.flagUnusual([5300, 5120, 44, 5010, 5480, 9100, 5580, 53000].map((u, i) => ({ key: '2026-0' + (i + 1), units: u })));
+eq('outliers flagged', Object.keys(fl).sort(), ['2026-03', '2026-08']);
+
+// 14. Consumer number guessed when its label is unreadable; meter number ignored
+r = C.parseText('ÄÖÆ¿Ö : 170099887766\nMeter No 987654321012\nPay 170099887766 by 20-11-2026\nMonth Units\nJun-26 300\nJul-26 310\nAug-26 320', { today });
+eq('guessed id', r.consumerId, '170099887766');
+eq('guessed flagged', r.idGuessed, true);
+
 console.log(fails ? `\n${fails} FAILED` : '\nALL PASSED');
 process.exit(fails ? 1 : 0);

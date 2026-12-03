@@ -44,6 +44,21 @@ The parser recognises these history layouts:
 
 DISCOMs detected by name: MSEDCL, Tata Power, Adani, BEST, BESCOM, TPDDL, BSES, Torrent, TNPDCL, CESC, PSPCL, KSEB, the UP, Rajasthan, Gujarat, Karnataka, MP, Haryana, Telangana/AP DISCOMs and Goa. Any other bill is read with the generic rules.
 
+## Marathi and Hindi bills
+
+| Bill type | How it is read |
+|---|---|
+| Digital PDF in Marathi | Read from the PDF's text. Devanagari digits (०-९), Marathi month names (ऑक्टो, नोव्हें, डिसें…) and labels (ग्राहक क्रमांक, मंजूर भार, वापर, रक्कम, बिलाचा महिना, दर संकेत, निवासी/घरगुती…) are mapped to the English fields. |
+| PDF with broken Marathi text | Many PDFs lose joined letters (ग्र, प्र) and the ि sign when their text is extracted. Matching tolerates these losses, so a damaged label like "\0ाहक क्र मांक" is still read as ग्राहक क्रमांक. |
+| Old-font Marathi PDF (Shivaji, Kruti Dev…) | The text layer is gibberish, so the app detects it and switches to OCR automatically. |
+| Photo or scan | OCR in English + मराठी (selectable: + हिन्दी, or English only). If the page uses Devanagari digits, a second Hindi-model pass re-checks every number. |
+
+**Safety checks.** OCR cannot read Devanagari digits perfectly, so every number it is unsure of is flagged:
+- **OCR unsure:** the two OCR passes disagreed on the value.
+- **unusual:** the value is below 35% or above 300% of the meter's median month.
+
+Flagged months are marked amber in the review screen and the Excel file. Exact digital text always wins over an OCR reading of the same month, whatever order the bills were uploaded in.
+
 Always glance at the review step: the app highlights missing consumer numbers, missing sanctioned loads, 0-unit months and bills that disagree.
 
 ## Project layout
@@ -53,10 +68,10 @@ index.html        UI and styles
 js/core.js        parsing, grouping and sizing engine (no DOM; unit-tested)
 js/app.js         file reading (PDF.js / OCR), state, review UI, charts
 js/export.js      Excel workbook (ExcelJS)
-vendor/           pinned copies of pdf.js 3.11.174, ExcelJS 4.4.0, Chart.js 4.4.1, tesseract.js 5.1.1 + English data
+vendor/           pinned copies of pdf.js 3.11.174, ExcelJS 4.4.0, Chart.js 4.4.1, tesseract.js 5.1.1 + English, Marathi, Hindi data
 tests/core.test.js  node tests/core.test.js
 ```
 
 ## Hosting
 
-This is a static site on GitHub Pages. It lives in the `bill-analyzer/` folder of the `gh-pages` branch of `chs-proposal-studio`, and needs no server or API key. To update it, push to `gh-pages`. Run the tests with `node bill-analyzer/tests/core.test.js`.
+This is a static site on GitHub Pages. It lives in the `bill-analyzer/` folder of the `gh-pages` branch of `chs-proposal-studio`, and needs no server or API key. Run the tests with `node bill-analyzer/tests/core.test.js`.

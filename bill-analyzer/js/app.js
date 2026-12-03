@@ -6,9 +6,10 @@
   var STORE = 'bill-analysis-studio:v1';
   pdfjsLib.GlobalWorkerOptions.workerSrc = 'vendor/pdf.worker.min.js';
 
-  var state = { project: '', settings: Object.assign({}, C.DEFAULTS), bills: [], consumers: [] };
+  var state = { project: '', settings: Object.assign({}, C.DEFAULTS), bills: [], consumers: [], ocrLang: 'eng+mar' };
   var charts = {};
-  var ocrWorker = null, ocrQueue = Promise.resolve();
+  var ocrQueue = Promise.resolve();
+  var fileStore = {}; // original files, kept in memory so a bill can be re-read with OCR
 
   /* ---------------------------------------------------------------- utils */
   function uid() { return Math.random().toString(36).slice(2, 10); }
@@ -32,15 +33,18 @@
   /* ---------------------------------------------------------------- reading files */
   function digitFix(s) {
     // OCR confusions inside number-like words: O→0, I/l/|→1
+    s = C.normToken(s);
     var d = (s.match(/\d/g) || []).length;
     if (d >= 3 && d / s.length >= 0.6) return s.replace(/[Oo]/g, '0').replace(/[Il|]/g, '1');
     return s;
   }
 
-  function getOcrWorker(onProgress) {
-    if (ocrWorker) { ocrWorker._onProgress = onProgress; return ocrWorker.ready; }
-    var w = { _onProgress: onProgress };
-    w.ready = Tesseract.createWorker('eng', 1, {
+  var ocrWorkers = {}; // one Tesseract worker per language set, created on first use
+  function getOcrWorker(lang, onProgress) {
+    var w = ocrWorkers[lang];
+    if (w) { w._onProgress = onProgress; return w.ready; }
+    w = ocrWorkers[lang] = { _onProgress: onProgress, lang: lang };
+    w.ready = Tesseract.createWorker(lang.split('+'), 1, {
       workerPath: new URL('vendor/tesseract/worker.min.js', location.href).href,
       corePath: new URL('vendor/tesseract/', location.href).href,
       langPath: new URL('vendor/tessdata', location.href).href,
@@ -49,20 +53,53 @@
     }).then(function (worker) {
       return worker.setParameters({ preserve_interword_spaces: '1' }).then(function () { w.worker = worker; return w; });
     });
-    ocrWorker = w;
+    w.ready.catch(function () { delete ocrWorkers[lang]; });
     return w.ready;
   }
 
+  function wordsToItems(words, page) {
+    return words.filter(function (wd) { return wd.text && wd.text.trim(); }).map(function (wd) {
+      return { str: digitFix(wd.text.trim()), x: wd.bbox.x0, y: wd.bbox.y0, w: wd.bbox.x1 - wd.bbox.x0, h: wd.bbox.y1 - wd.bbox.y0, page: page, conf: wd.confidence };
+    });
+  }
+  function digitsOf(s) { return String(s).replace(/[^0-9]/g, ''); }
+  function overlap(a, b) {
+    var x = Math.max(0, Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x)), y = Math.max(0, Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y));
+    return (x * y) / Math.max(1, Math.min(a.w * a.h, b.w * b.h));
+  }
+
+  /* Devanagari digits (०-९) are where Tesseract's Marathi model slips most (५ read as 4, ८ as C…).
+   * For Marathi/Hindi pages a second pass with the Hindi model re-reads every number; where the passes
+   * disagree, the Hindi reading is used (it scored better on Devanagari digits in testing) and the value is marked "unsure". */
+  function reconcileNumbers(itemsA, itemsB) {
+    itemsA.forEach(function (a) {
+      var da = digitsOf(a.str); if (!da) return;
+      var best = null, bo = 0;
+      itemsB.forEach(function (b) { if (!digitsOf(b.str)) return; var o = overlap(a, b); if (o > bo) { bo = o; best = b; } });
+      if (!best || bo < 0.35) { if ((a.conf || 0) < 75) a.unsure = true; return; }
+      var db = digitsOf(best.str);
+      if (db === da) return;                     // both passes agree
+      a.unsure = true;
+      var shapeA = a.str.replace(/[0-9]/g, '9'), shapeB = best.str.replace(/[0-9]/g, '9');
+      if (/^[\d,.\-\/:]+$/.test(best.str) && (best.conf || 0) >= (a.conf || 0) - 10 && Math.abs(db.length - da.length) <= 1) a.str = best.str;
+      else if (shapeA === shapeB && (best.conf || 0) > (a.conf || 0)) a.str = best.str;
+    });
+    return itemsA;
+  }
+
   function ocrCanvas(canvas, page, onProgress) {
-    // serialise OCR jobs so one worker handles them all
+    // serialise OCR jobs so the workers are not overloaded
+    var lang = state.ocrLang || 'eng+mar';
     var job = ocrQueue.then(function () {
-      return getOcrWorker(onProgress).then(function (w) {
-        return w.worker.recognize(canvas).then(function (res) {
-          var words = (res.data && res.data.words) || [];
-          return words.filter(function (wd) { return wd.text && wd.text.trim(); }).map(function (wd) {
-            return { str: digitFix(wd.text.trim()), x: wd.bbox.x0, y: wd.bbox.y0, w: wd.bbox.x1 - wd.bbox.x0, h: wd.bbox.y1 - wd.bbox.y0, page: page };
-          });
-        });
+      return getOcrWorker(lang, onProgress).then(function (w) { return w.worker.recognize(canvas); }).then(function (res) {
+        var data = res.data || {}, items = wordsToItems(data.words || [], page);
+        var devanagariDigits = /[०-९]/.test(data.text || '');
+        var devanagari = ((data.text || '').match(/[ऀ-ॿ]/g) || []).length > 20;
+        if (!/mar|hin/.test(lang) || !(devanagariDigits || devanagari)) return items;
+        if (onProgress) onProgress(0.5);
+        return getOcrWorker('hin', null).then(function (w2) { return w2.worker.recognize(canvas); }).then(function (res2) {
+          return reconcileNumbers(items, wordsToItems((res2.data && res2.data.words) || [], page));
+        }).catch(function () { return items; });
       });
     });
     ocrQueue = job.catch(function () { });
@@ -85,7 +122,7 @@
     });
   }
 
-  async function readPdf(file, bill) {
+  async function readPdf(file, bill, forceOcr) {
     var data = new Uint8Array(await file.arrayBuffer());
     var pdf = await pdfjsLib.getDocument({ data: data }).promise;
     var items = [], ocrPages = 0, pages = Math.min(pdf.numPages, 8);
@@ -101,7 +138,7 @@
         pageItems.push({ str: it.str, x: tx[4], y: tx[5] - h, w: it.width || it.str.length * h * 0.5, h: h, page: p });
       });
       var chars = pageItems.reduce(function (s, i) { return s + i.str.replace(/\s/g, '').length; }, 0);
-      if (chars < 60) {
+      if (chars < 60 || forceOcr) {
         // scanned page → render and OCR
         ocrPages++;
         bill.method = 'OCR';
@@ -132,13 +169,26 @@
     if (el) { var i = el.querySelector('.bar i'); if (i) i.style.width = Math.round(p * 100) + '%'; var m = el.querySelector('.meta'); if (m && label) m.textContent = label; }
   }
 
-  async function processFile(file) {
+  async function processFile(file, opts) {
+    opts = opts || {};
     var bill = { id: uid(), fileName: file.name, size: file.size, status: 'reading', progress: 0, stage: 'Reading', method: '', parsed: null, error: '' };
+    fileStore[bill.id] = file;
     state.bills.push(bill); renderQueue();
     try {
       var isPdf = /pdf$/i.test(file.type) || /\.pdf$/i.test(file.name);
-      var items = isPdf ? await readPdf(file, bill) : await readImage(file, bill);
-      bill.parsed = C.parseBill(items, {});
+      var items = isPdf ? await readPdf(file, bill, opts.forceOcr) : await readImage(file, bill);
+      bill.parsed = C.parseBill(items, { source: bill.method === 'PDF text' ? 'text' : 'ocr' });
+      // Marathi PDFs made with old (non-Unicode) fonts give gibberish text, and some PDFs hide the history table
+      // in a picture. If the text layer is garbled or found too little, read the page images with OCR and keep the better result.
+      var weak = !bill.parsed.consumerId || bill.parsed.months.length < 3;
+      if (isPdf && !opts.forceOcr && bill.method === 'PDF text' && (bill.parsed.garbled || weak)) {
+        var why = bill.parsed.garbled ? 'Marathi text in an old font: re-reading with OCR' : 'Little found in the text: trying OCR';
+        setProgress(bill, 0, why);
+        var prevMethod = bill.method;
+        var ocrParsed = C.parseBill(await readPdf(file, bill, true), { source: 'ocr' });
+        if (C.quality(ocrParsed) > C.quality(bill.parsed) || bill.parsed.garbled) { bill.parsed = ocrParsed; bill.method = 'OCR (auto: ' + (bill.parsed.garbled ? 'old Marathi font' : 'text layer incomplete') + ')'; }
+        else bill.method = prevMethod;
+      }
       bill.status = 'done';
       assignBill(bill);
     } catch (e) {
@@ -147,6 +197,13 @@
       bill.error = /password/i.test(e && e.message) ? 'This PDF is password-protected. Open it, print to PDF without a password, and upload again.' : (e && e.message) || 'Could not read this file';
     }
     renderAll(); save();
+  }
+
+  function rereadWithOcr(id) {
+    var file = fileStore[id];
+    if (!file) { toast('Upload this bill again to re-read it (files are not kept after the page is reloaded).'); return; }
+    removeBill(id);
+    processFile(file, { forceOcr: true }).then(function () { toast('Re-read with OCR.'); });
   }
 
   function handleFiles(list) {
@@ -164,10 +221,12 @@
     var p = bill.parsed, key = C.normId(p.consumerId);
     var c = findConsumer(key);
     if (!c) {
-      c = { id: uid(), consumerId: p.consumerId || '', meterName: (p.name || '').slice(0, 40) || ('Meter ' + (state.consumers.length + 1)), sanctionedLoad: null, category: null, cycle: 1, discom: '', name: '', months: {}, bills: [] };
+      c = { id: uid(), consumerId: p.consumerId || '', meterName: (p.name || '').slice(0, 40) || ('Meter ' + (state.consumers.length + 1)), autoName: true, nameSrc: p.name ? p.source : '', sanctionedLoad: null, category: null, cycle: 1, discom: '', name: '', months: {}, bills: [] };
       state.consumers.push(c);
     }
     C.mergeIntoConsumer(c, bill);
+    // a name read from a digital PDF is exact; an OCR'd name may be misread, so let the better source win
+    if (c.autoName && p.name && p.source === 'text' && c.nameSrc !== 'text') { c.meterName = p.name.slice(0, 40); c.nameSrc = 'text'; }
     if (!c.category) c.category = 'Residential';
     bill.consumer = c.id;
   }
@@ -206,12 +265,12 @@
       var p = b.parsed, ext = (b.fileName.split('.').pop() || '').toUpperCase().slice(0, 4);
       var status = b.status === 'reading' ? '<span class="pill info">Reading</span>' : b.status === 'error' ? '<span class="pill need">Failed</span>' : (p.warnings.length ? '<span class="pill warn">Check</span>' : '<span class="pill ok">Read</span>');
       var meta = b.status === 'reading' ? esc(b.stage || 'Reading') : b.status === 'error' ? esc(b.error) :
-        esc([p.discom, p.consumerId ? 'Consumer ' + p.consumerId : 'No consumer no.', p.months.length + ' month' + (p.months.length === 1 ? '' : 's') + (p.months.length ? ' (' + C.monthLabel(p.months[0].key) + ' → ' + C.monthLabel(p.months[p.months.length - 1].key) + ')' : ''), b.method].filter(Boolean).join(' · '));
+        esc([p.discom, p.language && p.language !== 'English' ? p.language : '', p.consumerId ? 'Consumer ' + p.consumerId : 'No consumer no.', p.months.length + ' month' + (p.months.length === 1 ? '' : 's') + (p.months.length ? ' (' + C.monthLabel(p.months[0].key) + ' → ' + C.monthLabel(p.months[p.months.length - 1].key) + ')' : ''), b.method].filter(Boolean).join(' · '));
       var warns = b.status === 'done' && p.warnings.length ? '<div class="warns">' + p.warnings.slice(0, 6).map(function (w) { return '<span class="pill warn">' + esc(w) + '</span>'; }).join('') + '</div>' : '';
       var raw = b.status === 'done' ? '<details class="raw"><summary>Show text read from this bill</summary><pre>' + esc(p.text || '') + '</pre></details>' : '';
       return '<li class="qi" data-bill="' + b.id + '"><span class="badge">' + esc(ext) + '</span><div><div class="nm">' + esc(b.fileName) + '</div><div class="meta">' + meta + '</div>' +
         (b.status === 'reading' ? '<div class="bar"><i style="width:' + Math.round((b.progress || 0) * 100) + '%"></i></div>' : '') +
-        '</div><div class="acts">' + status + (b.status !== 'reading' ? '<button class="ghost icon small" data-rm="' + b.id + '" aria-label="Remove ' + esc(b.fileName) + '"><svg class="i"><use href="#i-x"/></svg></button>' : '') + '</div>' + warns + raw + '</li>';
+        '</div><div class="acts">' + status + (b.status === 'done' && /^PDF text/.test(b.method) ? '<button class="ghost small" data-ocr="' + b.id + '" title="Use this if numbers or Marathi text were read wrongly">Re-read with OCR</button>' : '') + (b.status !== 'reading' ? '<button class="ghost icon small" data-rm="' + b.id + '" aria-label="Remove ' + esc(b.fileName) + '"><svg class="i"><use href="#i-x"/></svg></button>' : '') + '</div>' + warns + raw + '</li>';
     }).join('');
   }
 
@@ -236,14 +295,15 @@
     host.innerHTML = state.consumers.map(function (c, i) {
       var z = C.sizeConsumer(c, state.settings);
       var keys = Object.keys(c.months).sort();
+      var flags = C.monthFlags(c), nFlag = Object.keys(flags).filter(function (k) { return c.months[k].include; }).length;
       var rows = keys.map(function (k) {
         var m = c.months[k], b = billById(m.source);
         var conf = (m.conflicts || []).length ? ' <span class="pill warn" title="Other bills show: ' + esc(m.conflicts.map(function (x) { return x.units; }).join(', ')) + '">differs on another bill</span>' : '';
-        var zero = Number(m.units) === 0 ? ' <span class="pill warn">0 units</span>' : '';
-        return '<tr class="' + (m.include ? '' : 'off') + '"><td>' + C.monthLabel(k) + '</td>' +
+        var zero = (flags[k] || []).map(function (f) { return ' <span class="pill warn" title="' + (f === 'unusual' ? 'Far from this meter\'s usual level: possibly misread' : f === 'OCR unsure' ? 'The two OCR passes disagreed: check this number on the bill' : 'Meter may have been faulty or premises vacant') + '">' + f + '</span>'; }).join('');
+        return '<tr class="' + (m.include ? '' : 'off') + (flags[k] ? ' flag' : '') + '"><td>' + C.monthLabel(k) + '</td>' +
           '<td class="num"><input class="u" type="number" min="0" step="any" value="' + esc(m.units) + '" data-c="' + c.id + '" data-k="' + k + '" data-f="units" aria-label="Units for ' + C.monthLabel(k) + '"></td>' +
           '<td><input type="checkbox" ' + (m.include ? 'checked' : '') + ' data-c="' + c.id + '" data-k="' + k + '" data-f="include" aria-label="Include ' + C.monthLabel(k) + '"></td>' +
-          '<td><span class="src" title="' + esc(b ? b.fileName : 'Typed in') + '">' + esc(b ? b.fileName : 'Typed in') + '</span>' + conf + zero + '</td>' +
+          '<td class="srcc"><span class="src" title="' + esc(b ? b.fileName : 'Typed in') + '">' + esc(b ? b.fileName : 'Typed in') + '</span>' + conf + zero + '</td>' +
           '<td><button class="ghost icon small" data-delm="' + k + '" data-c="' + c.id + '" aria-label="Delete ' + C.monthLabel(k) + '"><svg class="i"><use href="#i-trash"/></svg></button></td></tr>';
       }).join('');
       var needId = !c.consumerId, needLoad = c.sanctionedLoad == null || c.sanctionedLoad === '';
@@ -251,7 +311,7 @@
         '<div class="cons-h"><span class="sl">c' + (i + 1) + '</span><strong>' + esc(c.consumerId || 'Consumer number missing') + '</strong>' +
         (c.discom ? '<span class="pill info">' + esc(c.discom) + '</span>' : '') +
         '<span class="pill">' + c.bills.length + ' bill' + (c.bills.length === 1 ? '' : 's') + ' · ' + z.count + ' month' + (z.count === 1 ? '' : 's') + '</span>' +
-        (needId || needLoad ? '<span class="pill need">Needs input</span>' : '<span class="pill ok">Ready</span>') +
+        (needId || needLoad ? '<span class="pill need">Needs input</span>' : nFlag ? '<span class="pill warn">' + nFlag + ' month' + (nFlag > 1 ? 's' : '') + ' to check</span>' : '<span class="pill ok">Ready</span>') +
         '<span class="sp"></span><button class="ghost small" data-delc="' + c.id + '"><svg class="i"><use href="#i-trash"/></svg>Remove</button></div>' +
         '<div class="fields">' +
         field(c, 'meterName', 'Meter name', 'text', c.meterName) +
@@ -264,7 +324,7 @@
         (keys.length ? '<div class="tbl-wrap"><table><thead><tr><th>Month</th><th class="num">Units</th><th>Use</th><th>Source bill</th><th><span class="sr">Delete</span></th></tr></thead><tbody>' + rows + '</tbody></table></div>' : '<div class="empty">No months yet: add them below.</div>') +
         '<div class="addm"><input type="month" id="am-' + c.id + '" aria-label="Month to add"><input type="number" min="0" step="any" placeholder="Units" id="au-' + c.id + '" aria-label="Units to add" style="width:110px"><button class="small" data-addm="' + c.id + '"><svg class="i"><use href="#i-plus"/></svg>Add month</button></div>' +
         '</div><div>' +
-        '<p class="chart-title">Monthly units: ' + esc(c.meterName || '') + '</p><p class="chart-sub">Dashed line = average of included months (' + fmt(z.avg) + ')</p>' +
+        '<p class="chart-title">Monthly units: ' + esc(c.meterName || '') + '</p><p class="chart-sub">Dashed line = average of included months (' + fmt(z.avg) + ')' + (nFlag ? ' · amber bars = months to check' : '') + '</p>' +
         '<div class="chart-box"><canvas id="m-' + c.id + '" role="img" aria-label="Monthly units for ' + esc(c.meterName) + '"></canvas></div>' +
         '</div></div>' +
         '<div class="calc"><div><b>' + fmt(z.avg) + '</b><span>Average units / month</span></div><div><b>' + fmt(z.dc) + '</b><span>Solar DC kWp (÷' + state.settings.generationFactor + ')</span></div><div><b>' + fmt(z.rec) + '</b><span>Recommended kWp</span></div><div><b>' + fmt(z.ac) + '</b><span>AC inverter kW (÷' + state.settings.dcAcRatio + ')</span></div></div>' +
@@ -303,11 +363,11 @@
     var cv = document.getElementById('m-' + c.id); if (!cv) return;
     var keys = Object.keys(c.months).sort();
     var z = C.sizeConsumer(c, state.settings);
-    var s1 = cssVar('--s1'), mute = cssVar('--mute');
+    var s1 = cssVar('--s1'), mute = cssVar('--mute'), amber = cssVar('--amber'), fl = C.monthFlags(c);
     charts['m-' + c.id] = new Chart(cv, {
       type: 'bar',
-      data: { labels: keys.map(C.monthLabel), datasets: [{ label: 'Units', data: keys.map(function (k) { return Number(c.months[k].units) || 0; }), backgroundColor: keys.map(function (k) { return c.months[k].include ? s1 : 'transparent'; }), borderColor: keys.map(function (k) { return c.months[k].include ? s1 : mute; }), borderWidth: keys.map(function (k) { return c.months[k].include ? 0 : 1.5; }), borderRadius: { topLeft: 4, topRight: 4 }, borderSkipped: 'bottom', maxBarThickness: 28 }] },
-      options: { maintainAspectRatio: false, animation: false, plugins: { legend: { display: false }, tooltip: Object.assign(tooltipCfg(), { callbacks: { label: function (ctx) { var k = keys[ctx.dataIndex]; return fmt(ctx.parsed.y, 0) + ' units' + (c.months[k].include ? '' : ' (excluded)'); } } }), avgLine: { value: z.avg, color: cssVar('--ink') } }, scales: { x: { grid: { display: false } }, y: { beginAtZero: true, grid: { color: cssVar('--grid') }, ticks: { callback: function (v) { return Number(v).toLocaleString('en-IN'); } } } } },
+      data: { labels: keys.map(C.monthLabel), datasets: [{ label: 'Units', data: keys.map(function (k) { return Number(c.months[k].units) || 0; }), backgroundColor: keys.map(function (k) { return c.months[k].include ? (fl[k] ? amber : s1) : 'transparent'; }), borderColor: keys.map(function (k) { return c.months[k].include ? s1 : mute; }), borderWidth: keys.map(function (k) { return c.months[k].include ? 0 : 1.5; }), borderRadius: { topLeft: 4, topRight: 4 }, borderSkipped: 'bottom', maxBarThickness: 28 }] },
+      options: { maintainAspectRatio: false, animation: false, plugins: { legend: { display: false }, tooltip: Object.assign(tooltipCfg(), { callbacks: { label: function (ctx) { var k = keys[ctx.dataIndex]; return fmt(ctx.parsed.y, 0) + ' units' + (c.months[k].include ? '' : ' (excluded)') + (fl[k] ? ' · check: ' + fl[k].join(', ') : ''); } } }), avgLine: { value: z.avg, color: cssVar('--ink') } }, scales: { x: { grid: { display: false } }, y: { beginAtZero: true, grid: { color: cssVar('--grid') }, ticks: { callback: function (v) { return Number(v).toLocaleString('en-IN'); } } } } },
       plugins: [avgLine]
     });
   }
@@ -362,6 +422,7 @@
   function renderAll() {
     chartDefaults();
     $('#project').value = state.project || '';
+    $('#ocrLang').value = state.ocrLang || 'eng+mar';
     $('#genF').value = state.settings.generationFactor;
     $('#ratio').value = state.settings.dcAcRatio;
     $('#cap').value = state.settings.capAtSanctionedLoad ? 'yes' : 'no';
@@ -386,13 +447,14 @@
       c.consumerId = el.value.trim();
       var other = state.consumers.find(function (o) { return o !== c && C.normId(o.consumerId) && C.normId(o.consumerId) === C.normId(c.consumerId); });
       if (other) { mergeConsumers(other, c); toast('Merged into the existing consumer ' + other.consumerId); }
-    } else c[f] = el.value;
+    } else { c[f] = el.value; if (f === 'meterName') c.autoName = false; }
     refreshCalcs();
   });
 
   document.addEventListener('click', function (e) {
     var b = e.target.closest('button'); if (!b) return;
     if (b.dataset.rm) removeBill(b.dataset.rm);
+    else if (b.dataset.ocr) rereadWithOcr(b.dataset.ocr);
     else if (b.dataset.delc) {
       var c = consById(b.dataset.delc);
       if (c && confirm('Remove consumer ' + (c.consumerId || c.meterName) + ' and its months from the report?')) {
@@ -415,12 +477,13 @@
     var last = document.querySelector('.cons:last-child'); if (last) last.scrollIntoView({ behavior: 'smooth', block: 'center' });
   });
   $('#project').addEventListener('input', function (e) { state.project = e.target.value; save(); });
+  $('#ocrLang').addEventListener('change', function (e) { state.ocrLang = e.target.value; save(); toast('OCR language: ' + e.target.selectedOptions[0].text); });
   $('#genF').addEventListener('change', function (e) { var v = Number(e.target.value); if (v > 0) state.settings.generationFactor = v; refreshCalcs(); });
   $('#ratio').addEventListener('change', function (e) { var v = Number(e.target.value); if (v > 0) state.settings.dcAcRatio = v; refreshCalcs(); });
   $('#cap').addEventListener('change', function (e) { state.settings.capAtSanctionedLoad = e.target.value === 'yes'; refreshCalcs(); });
   $('#resetBtn').addEventListener('click', function () {
     if (!confirm('Start a new project? This clears all bills and consumers in this browser.')) return;
-    state = { project: '', settings: Object.assign({}, C.DEFAULTS), bills: [], consumers: [] };
+    state = { project: '', settings: Object.assign({}, C.DEFAULTS), bills: [], consumers: [], ocrLang: state.ocrLang || 'eng+mar' };
     save(); renderAll();
   });
   $('#exportBtn').addEventListener('click', function () {

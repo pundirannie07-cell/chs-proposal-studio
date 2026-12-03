@@ -8,14 +8,14 @@
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23131CA2'/%3E%3Ccircle cx='16' cy='16' r='6' fill='%233FD0FF'/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Outfit:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Outfit:wght@400;500;600;700&family=Noto+Sans+Devanagari:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
 :root{
   --night:#0A1157; --panel:rgba(22,34,150,.5); --panel-solid:#111b84; --line:rgba(169,182,234,.22);
   --ink:#F5F8FF; --mute:#A9B6EA; --hi:#3FD0FF; --hi-ink:#061048; --sel:#8FB0FF; --mint:#3EE0A2; --rose:#FF9AA5; --info:#7FD8FF; --amber:#FFD27F;
   --wash:rgba(143,176,255,.12); --input:rgba(6,16,72,.55);
   --s1:#22a9dc; --s2:#8f6ff0; --s3:#25b480; --grid:rgba(169,182,234,.16);
-  --font:'Outfit',system-ui,-apple-system,'Segoe UI',sans-serif; --serif:'Instrument Serif',Georgia,serif;
+  --font:'Outfit','Noto Sans Devanagari',system-ui,-apple-system,'Segoe UI',sans-serif; --serif:'Instrument Serif',Georgia,serif;
   --space-xs:4px;--space-sm:8px;--space-md:16px;--space-lg:24px;--space-xl:32px;--space-2xl:48px;
   color-scheme:dark;
 }
@@ -85,6 +85,10 @@ svg.i{width:18px;height:18px;stroke:currentColor;fill:none;stroke-width:2;stroke
 .drop span{color:var(--mute);font-size:14px}
 .drop svg.big{width:40px;height:40px;stroke:var(--hi)}
 
+.langrow{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin-top:14px}
+.langrow label{font-size:13px;color:var(--mute)}
+.langrow select{min-height:40px;border-radius:10px;border:1px solid var(--line);background:var(--input);color:var(--ink);font:500 14px var(--font);padding:0 10px;max-width:100%}
+.langrow .hint{font-size:12px;color:var(--mute)}
 .queue{list-style:none;margin:14px 0 0;padding:0;display:grid;gap:8px}
 .qi{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:12px;align-items:center;padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:var(--wash)}
 .qi .badge{font-size:10.5px;font-weight:700;letter-spacing:.4px;border-radius:6px;padding:4px 6px;background:var(--panel-solid);color:var(--info);border:1px solid var(--line)}
@@ -117,7 +121,11 @@ th{font-size:12px;color:var(--mute);font-weight:600;position:sticky;top:0;backgr
 td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
 td input.u{width:100px;min-height:34px;border-radius:8px;border:1px solid var(--line);background:var(--input);color:var(--ink);font:500 14px var(--font);padding:0 8px;text-align:right}
 tr.off td{opacity:.45}
+tr.flag td{background:color-mix(in srgb,var(--amber) 10%,transparent)}
+tr.flag td input.u{border-color:var(--amber)}
 tr.off td input.u{text-decoration:line-through}
+td.srcc{white-space:normal;min-width:180px}
+td.srcc .pill{margin:2px 0}
 td .src{font-size:12px;color:var(--mute);max-width:160px;overflow:hidden;text-overflow:ellipsis;display:inline-block;vertical-align:middle}
 .addm{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap}
 .addm input{min-height:36px;border-radius:8px;border:1px solid var(--line);background:var(--input);color:var(--ink);font:500 14px var(--font);padding:0 8px}
@@ -207,8 +215,18 @@ table.report tr.tot td{font-weight:700;background:var(--panel)}
     <div class="drop" id="drop" tabindex="0" role="button" aria-label="Choose bill files to upload">
       <svg class="i big"><use href="#i-upload"/></svg>
       <strong>Drop bills here or click to choose</strong>
-      <span>PDF, JPG, PNG or WEBP · multiple files · several months of the same consumer are merged automatically</span>
+      <span>PDF, JPG, PNG or WEBP · English, मराठी or हिन्दी bills · several months of the same consumer are merged automatically</span>
       <input type="file" id="file" multiple accept=".pdf,.jpg,.jpeg,.png,.webp,application/pdf,image/*" class="sr">
+    </div>
+    <div class="langrow">
+      <label for="ocrLang">Bill language for scans &amp; photos</label>
+      <select id="ocrLang">
+        <option value="eng+mar">English + मराठी (Marathi)</option>
+        <option value="eng+hin">English + हिन्दी (Hindi)</option>
+        <option value="eng+mar+hin">English + मराठी + हिन्दी</option>
+        <option value="eng">English only (fastest)</option>
+      </select>
+      <span class="hint">Digital PDFs in Marathi are read directly. Old-font Marathi PDFs switch to OCR automatically.</span>
     </div>
     <ul class="queue" id="queue"></ul>
   </section>
