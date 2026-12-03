@@ -1,0 +1,264 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bill Analysis Studio</title>
+<meta name="description" content="Upload DISCOM electricity bills, average the month-wise units per consumer number and export the SolarSquare bill report in Excel.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23131CA2'/%3E%3Ccircle cx='16' cy='16' r='6' fill='%233FD0FF'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Outfit:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{
+  --night:#0A1157; --panel:rgba(22,34,150,.5); --panel-solid:#111b84; --line:rgba(169,182,234,.22);
+  --ink:#F5F8FF; --mute:#A9B6EA; --hi:#3FD0FF; --hi-ink:#061048; --sel:#8FB0FF; --mint:#3EE0A2; --rose:#FF9AA5; --info:#7FD8FF; --amber:#FFD27F;
+  --wash:rgba(143,176,255,.12); --input:rgba(6,16,72,.55);
+  --s1:#22a9dc; --s2:#8f6ff0; --s3:#25b480; --grid:rgba(169,182,234,.16);
+  --font:'Outfit',system-ui,-apple-system,'Segoe UI',sans-serif; --serif:'Instrument Serif',Georgia,serif;
+  --space-xs:4px;--space-sm:8px;--space-md:16px;--space-lg:24px;--space-xl:32px;--space-2xl:48px;
+  color-scheme:dark;
+}
+:root[data-theme="light"]{
+  --night:#EEF3FF; --panel:rgba(255,255,255,.9); --panel-solid:#ffffff; --line:rgba(19,28,162,.14);
+  --ink:#0B1240; --mute:#5B6699; --hi:#131CA2; --hi-ink:#ffffff; --sel:#0A8FC7; --mint:#0D8257; --rose:#C43C28; --info:#0A7FB5; --amber:#8A5A00;
+  --wash:rgba(19,28,162,.06); --input:#ffffff;
+  --s1:#2a39c8; --s2:#0a8fc7; --s3:#0d8257; --grid:rgba(11,18,64,.1);
+  color-scheme:light;
+}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--night);color:var(--ink);font:15px/1.5 var(--font);min-height:100vh;
+  background-image:radial-gradient(1200px 600px at 85% -10%,rgba(63,208,255,.18),transparent 60%),radial-gradient(900px 500px at -10% 10%,rgba(143,176,255,.14),transparent 60%);background-attachment:fixed}
+:root[data-theme="light"] body{background-image:radial-gradient(1200px 600px at 85% -10%,rgba(10,143,199,.12),transparent 60%)}
+a{color:var(--hi)}
+.wrap{max-width:1240px;margin:0 auto;padding:0 16px 64px}
+header.top{display:flex;align-items:center;gap:12px;padding:18px 0}
+.brand{display:flex;align-items:center;gap:12px;min-width:0}
+.brand svg{flex:none}
+.brand h1{font:400 28px/1.1 var(--serif);margin:0;letter-spacing:.2px}
+.brand small{display:block;color:var(--mute);font-size:13px}
+.top .sp{flex:1}
+button,.btn{font:500 14px var(--font);border-radius:10px;border:1px solid var(--line);background:var(--wash);color:var(--ink);min-height:40px;padding:0 14px;cursor:pointer;display:inline-flex;align-items:center;gap:8px;transition:background .15s,border-color .15s,transform .15s;text-decoration:none}
+button:hover{border-color:var(--sel)}
+button:active{transform:translateY(1px)}
+button.primary{background:var(--hi);color:var(--hi-ink);border-color:transparent;font-weight:600}
+button.ghost{background:transparent}
+button.small{min-height:34px;padding:0 10px;font-size:13px}
+button.icon{width:40px;padding:0;justify-content:center}
+button:disabled{opacity:.45;cursor:not-allowed}
+:focus-visible{outline:2px solid var(--sel);outline-offset:2px}
+@media (pointer:coarse){button{min-height:44px}button.icon{width:44px}}
+svg.i{width:18px;height:18px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none}
+
+.hero{position:relative;border-radius:20px;overflow:hidden;padding:28px;border:1px solid var(--line);
+  background:linear-gradient(120deg,rgba(19,28,162,.85),rgba(10,17,87,.7)),repeating-linear-gradient(135deg,rgba(255,255,255,.04) 0 2px,transparent 2px 14px);color:#F5F8FF}
+:root[data-theme="light"] .hero{background:linear-gradient(120deg,#131CA2,#0A3FA8)}
+.hero label{font-size:13px;color:#A9B6EA;display:block;margin-bottom:6px}
+.hero input.proj{width:100%;max-width:640px;background:transparent;border:0;border-bottom:1px dashed rgba(169,182,234,.5);color:#fff;font:400 clamp(30px,3.6vw,44px)/1.15 var(--serif);padding:2px 0 6px}
+.hero input.proj:focus{outline:none;border-bottom-color:#3FD0FF}
+.kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-top:22px}
+.kpi{background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.14);border-radius:14px;padding:14px 16px;min-width:0}
+.kpi b{display:block;font:400 32px/1.1 var(--serif);font-variant-numeric:tabular-nums;color:#fff}
+.kpi span{font-size:13px;color:#C9D3F7}
+@media (max-width:760px){.kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.hero{padding:20px}}
+
+.steps{display:flex;gap:8px;margin:22px 0 12px;flex-wrap:wrap}
+.steps a{display:inline-flex;align-items:center;gap:8px;text-decoration:none;color:var(--mute);font-weight:500;font-size:14px;padding:6px 12px;border-radius:999px;border:1px solid var(--line)}
+.steps a .n{width:22px;height:22px;border-radius:50%;display:grid;place-items:center;background:var(--wash);font-size:12px;color:var(--ink)}
+.steps a.done .n{background:var(--mint);color:var(--hi-ink)}
+
+.card{background:var(--panel);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);border:1px solid var(--line);border-radius:18px;padding:22px;margin-top:18px}
+.card-h{display:flex;align-items:flex-start;gap:12px;flex-wrap:wrap;margin-bottom:14px}
+.card-h h2{font:400 26px/1.15 var(--serif);margin:0}
+.card-h p{margin:2px 0 0;color:var(--mute);font-size:14px}
+.card-h .sp{flex:1}
+.pill{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:600;padding:3px 10px;border-radius:999px;background:var(--wash);color:var(--ink);white-space:nowrap}
+.pill.ok{background:color-mix(in srgb,var(--mint) 20%,transparent);color:var(--mint)}
+.pill.need{background:color-mix(in srgb,var(--rose) 20%,transparent);color:var(--rose)}
+.pill.info{background:color-mix(in srgb,var(--info) 18%,transparent);color:var(--info)}
+.pill.warn{background:color-mix(in srgb,var(--amber) 20%,transparent);color:var(--amber)}
+
+.drop{border:1.5px dashed var(--sel);border-radius:14px;padding:30px 16px;text-align:center;background:var(--wash);cursor:pointer;transition:background .2s}
+.drop.over{background:color-mix(in srgb,var(--hi) 18%,transparent)}
+.drop strong{display:block;font-size:17px;margin:8px 0 4px}
+.drop span{color:var(--mute);font-size:14px}
+.drop svg.big{width:40px;height:40px;stroke:var(--hi)}
+
+.queue{list-style:none;margin:14px 0 0;padding:0;display:grid;gap:8px}
+.qi{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:12px;align-items:center;padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:var(--wash)}
+.qi .badge{font-size:10.5px;font-weight:700;letter-spacing:.4px;border-radius:6px;padding:4px 6px;background:var(--panel-solid);color:var(--info);border:1px solid var(--line)}
+.qi .nm{font-weight:500;overflow-wrap:anywhere}
+.qi .meta{font-size:13px;color:var(--mute);overflow-wrap:anywhere}
+.qi .bar{height:4px;border-radius:4px;background:var(--line);margin-top:6px;overflow:hidden}
+.qi .bar i{display:block;height:100%;background:var(--hi);width:0;transition:width .2s}
+.qi .acts{display:flex;gap:6px;align-items:center;flex-wrap:wrap;justify-content:flex-end}
+details.raw{grid-column:1/-1}
+details.raw summary{cursor:pointer;color:var(--mute);font-size:13px}
+details.raw pre{max-height:260px;overflow:auto;background:var(--input);border-radius:10px;padding:10px;font-size:12px;white-space:pre-wrap;overflow-wrap:anywhere}
+.warns{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:6px}
+
+.consumers{display:grid;gap:16px}
+.cons{border:1px solid var(--line);border-radius:16px;padding:18px;background:var(--wash)}
+.cons-h{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:12px}
+.cons-h .sl{font:400 24px var(--serif);color:var(--hi);min-width:36px}
+.cons-h .sp{flex:1}
+.fields{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px}
+@media (max-width:900px){.fields{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.f label{display:block;font-size:12px;color:var(--mute);margin-bottom:4px}
+.f input,.f select,.settings input,.settings select{width:100%;min-height:40px;border-radius:10px;border:1px solid var(--line);background:var(--input);color:var(--ink);font:500 15px var(--font);padding:0 10px}
+.f input.need{border-color:var(--rose)}
+.cons-body{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);gap:18px;margin-top:14px}
+@media (max-width:900px){.cons-body{grid-template-columns:minmax(0,1fr)}}
+.tbl-wrap{overflow:auto;max-height:420px;border:1px solid var(--line);border-radius:12px}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th,td{padding:7px 10px;border-bottom:1px solid var(--line);text-align:left;white-space:nowrap}
+th{font-size:12px;color:var(--mute);font-weight:600;position:sticky;top:0;background:var(--panel-solid);z-index:1}
+td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
+td input.u{width:100px;min-height:34px;border-radius:8px;border:1px solid var(--line);background:var(--input);color:var(--ink);font:500 14px var(--font);padding:0 8px;text-align:right}
+tr.off td{opacity:.45}
+tr.off td input.u{text-decoration:line-through}
+td .src{font-size:12px;color:var(--mute);max-width:160px;overflow:hidden;text-overflow:ellipsis;display:inline-block;vertical-align:middle}
+.addm{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap}
+.addm input{min-height:36px;border-radius:8px;border:1px solid var(--line);background:var(--input);color:var(--ink);font:500 14px var(--font);padding:0 8px}
+.calc{margin-top:12px;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.calc div{border:1px solid var(--line);border-radius:12px;padding:10px;background:var(--panel)}
+.calc b{display:block;font:400 24px/1.1 var(--serif);font-variant-numeric:tabular-nums}
+.calc span{font-size:12px;color:var(--mute)}
+@media (max-width:600px){.calc{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.working{font-size:13px;color:var(--mute);margin-top:10px;line-height:1.6;overflow-wrap:anywhere}
+.working code{font-family:inherit;color:var(--ink);background:var(--input);padding:1px 6px;border-radius:6px}
+.chart-box{position:relative;height:260px}
+.chart-box.tall{height:320px}
+.chart-title{font-weight:600;font-size:15px;margin:0 0 2px}
+.chart-sub{font-size:13px;color:var(--mute);margin:0 0 10px}
+.legend{display:flex;gap:14px;flex-wrap:wrap;font-size:13px;color:var(--mute);margin:0 0 8px}
+.legend i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:6px;vertical-align:-1px}
+.grid2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:18px;margin-top:18px}
+@media (max-width:900px){.grid2{grid-template-columns:minmax(0,1fr)}}
+.panel{border:1px solid var(--line);border-radius:14px;padding:16px;background:var(--wash)}
+
+.settings{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-bottom:16px}
+@media (max-width:760px){.settings{grid-template-columns:minmax(0,1fr)}}
+.settings label{display:block;font-size:12px;color:var(--mute);margin-bottom:4px}
+.settings .hint{font-size:12px;color:var(--mute);margin-top:4px}
+
+table.report th{background:#20124D;color:#fff;font-size:12px;white-space:normal;vertical-align:bottom}
+table.report td.dc{background:color-mix(in srgb,#76A5AF 35%,transparent)}
+table.report td.cat{background:color-mix(in srgb,#6AA84F 35%,transparent)}
+table.report tr.tot td{font-weight:700;background:var(--panel)}
+.empty{color:var(--mute);text-align:center;padding:26px 10px;border:1px dashed var(--line);border-radius:12px}
+.toolbar{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--panel-solid);color:var(--ink);border:1px solid var(--line);border-radius:12px;padding:10px 16px;box-shadow:0 10px 30px rgba(0,0,0,.3);font-size:14px;opacity:0;pointer-events:none;transition:opacity .2s;z-index:50;max-width:calc(100% - 32px)}
+.toast.on{opacity:1}
+.foot{color:var(--mute);font-size:13px;text-align:center;margin-top:36px}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-upload" viewBox="0 0 24 24"><path d="M12 16V4M6 10l6-6 6 6M4 20h16"/></symbol>
+  <symbol id="i-file" viewBox="0 0 24 24"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-dl" viewBox="0 0 24 24"><path d="M12 4v12M6 10l6 6 6-6M4 20h16"/></symbol>
+  <symbol id="i-link" viewBox="0 0 24 24"><path d="M10 14a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-1 1"/><path d="M14 10a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l1-1"/></symbol>
+  <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></symbol>
+  <symbol id="i-moon" viewBox="0 0 24 24"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></symbol>
+  <symbol id="i-trash" viewBox="0 0 24 24"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14"/></symbol>
+  <symbol id="i-reset" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></symbol>
+</svg>
+
+<div class="wrap">
+  <header class="top">
+    <div class="brand">
+      <svg width="40" height="40" viewBox="0 0 40 40" aria-hidden="true"><rect width="40" height="40" rx="11" fill="#131CA2"/><circle cx="20" cy="20" r="7.5" fill="#3FD0FF"/><path d="M20 5v4M20 31v4M5 20h4M31 20h4M9.4 9.4l2.8 2.8M27.8 27.8l2.8 2.8M9.4 30.6l2.8-2.8M27.8 12.2l2.8-2.8" stroke="#8FB0FF" stroke-width="2" stroke-linecap="round"/></svg>
+      <div><h1>Bill Analysis Studio</h1><small>SolarSquare · DISCOM bills → average units → solar sizing</small></div>
+    </div>
+    <div class="sp"></div>
+    <button class="ghost" id="shareBtn" title="Copy the app link to share it"><svg class="i"><use href="#i-link"/></svg><span>Share app</span></button>
+    <button class="ghost icon" id="themeBtn" aria-label="Switch light or dark theme"><svg class="i"><use href="#i-sun"/></svg></button>
+  </header>
+
+  <section class="hero" aria-label="Project">
+    <label for="project">Site / society name (used for the sheet name and file name)</label>
+    <input class="proj" id="project" placeholder="e.g. Royal Meadows" autocomplete="off">
+    <div class="kpis" aria-live="polite">
+      <div class="kpi"><b id="kCons">0</b><span>Consumer numbers</span></div>
+      <div class="kpi"><b id="kBills">0</b><span>Bills read</span></div>
+      <div class="kpi"><b id="kAvg">0</b><span>Avg units / month (all meters)</span></div>
+      <div class="kpi"><b id="kRec">0</b><span>Recommended solar kWp</span></div>
+    </div>
+  </section>
+
+  <nav class="steps" aria-label="Steps">
+    <a href="#s1" id="st1"><span class="n">1</span>Upload bills</a>
+    <a href="#s2" id="st2"><span class="n">2</span>Review by consumer</a>
+    <a href="#s3" id="st3"><span class="n">3</span>Summary &amp; Excel</a>
+  </nav>
+
+  <section class="card" id="s1">
+    <div class="card-h">
+      <div><h2>1 · Upload bills</h2><p>Add as many bills as you like, from any DISCOM. Digital PDFs are read instantly; scanned PDFs and photos are read with OCR. Bills never leave this browser.</p></div>
+      <div class="sp"></div>
+      <button class="ghost small" id="resetBtn"><svg class="i"><use href="#i-reset"/></svg>New project</button>
+    </div>
+    <div class="drop" id="drop" tabindex="0" role="button" aria-label="Choose bill files to upload">
+      <svg class="i big"><use href="#i-upload"/></svg>
+      <strong>Drop bills here or click to choose</strong>
+      <span>PDF, JPG, PNG or WEBP · multiple files · several months of the same consumer are merged automatically</span>
+      <input type="file" id="file" multiple accept=".pdf,.jpg,.jpeg,.png,.webp,application/pdf,image/*" class="sr">
+    </div>
+    <ul class="queue" id="queue"></ul>
+  </section>
+
+  <section class="card" id="s2">
+    <div class="card-h">
+      <div><h2>2 · Review by consumer number</h2><p>Bills are grouped by consumer number. Check each month's units, untick a month to leave it out, and fill anything marked in red.</p></div>
+      <div class="sp"></div>
+      <button class="small" id="addConsBtn"><svg class="i"><use href="#i-plus"/></svg>Add consumer manually</button>
+    </div>
+    <div class="consumers" id="consumers"></div>
+  </section>
+
+  <section class="card" id="s3">
+    <div class="card-h">
+      <div><h2>3 · Summary &amp; Excel report</h2><p>The table below is exactly what Sheet 1 of the Excel file contains. The Calculations sheet shows every step.</p></div>
+      <div class="sp"></div>
+      <button class="primary" id="exportBtn"><svg class="i"><use href="#i-dl"/></svg>Download Excel report</button>
+    </div>
+    <div class="settings">
+      <div><label for="genF">Generation factor (units per kWp per month)</label><input id="genF" type="number" step="0.1" min="1"><div class="hint">Solar DC kWp = Average units ÷ this. Default 112.</div></div>
+      <div><label for="ratio">DC : AC ratio</label><input id="ratio" type="number" step="0.01" min="0.5"><div class="hint">AC inverter kW = Recommended kWp ÷ this. Default 1.2.</div></div>
+      <div><label for="cap">Cap at sanctioned load</label><select id="cap"><option value="yes">Yes: Recommended = MIN(DC, sanctioned load)</option><option value="no">No: Recommended = DC</option></select><div class="hint">Net-metering limit in most states.</div></div>
+    </div>
+    <div class="tbl-wrap" style="max-height:none"><table class="report" id="report"></table></div>
+    <div class="grid2">
+      <div class="panel">
+        <p class="chart-title">Average monthly consumption by meter</p>
+        <p class="chart-sub">Units per month, averaged over every included month</p>
+        <div class="chart-box"><canvas id="cAvg" role="img" aria-label="Bar chart of average monthly units by meter"></canvas></div>
+      </div>
+      <div class="panel">
+        <p class="chart-title">Solar capacity by meter</p>
+        <p class="chart-sub">kW: required DC vs recommended vs sanctioned load</p>
+        <div class="legend" id="capLegend"></div>
+        <div class="chart-box"><canvas id="cCap" role="img" aria-label="Grouped bar chart comparing required DC capacity, recommended capacity and sanctioned load"></canvas></div>
+      </div>
+    </div>
+  </section>
+
+  <p class="foot">Bill Analysis Studio · reads bills locally in your browser (PDF.js + Tesseract OCR) · An Ananya Pundir app for SolarSquare</p>
+</div>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script src="vendor/pdf.min.js"></script>
+<script src="vendor/chart.umd.js"></script>
+<script src="vendor/exceljs.min.js"></script>
+<script src="vendor/tesseract/tesseract.min.js"></script>
+<script src="js/core.js"></script>
+<script src="js/export.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>
