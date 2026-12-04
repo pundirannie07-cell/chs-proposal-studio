@@ -56,14 +56,15 @@
 
     /* ---------- Sheet 1: report ---------- */
     var ws = wb.addWorksheet(main, { views: [{ state: 'frozen', ySplit: 3 }], pageSetup: { orientation: 'landscape', fitToPage: true, fitToWidth: 1, fitToHeight: 0 } });
-    var widths = [8, 22, 16, 12, 16, 14, 16, 18, 20];
+    var widths = [8, 22, 16, 12, 16, 14, 16, 18, 16, 20];
+    var BUF = 'With +' + s.bufferPct + '% buffer Kwp';
     widths.forEach(function (w, i) { ws.getColumn(i + 1).width = w; });
-    ws.mergeCells('A1:I1');
+    ws.mergeCells('A1:J1');
     ws.getCell('A1').value = 'Solar Square Bill Report';
     ws.getCell('A1').font = { name: FONT, bold: true, size: 14 };
     ws.getCell('A1').alignment = { horizontal: 'center', vertical: 'middle' };
     ws.getRow(1).height = 24;
-    var heads = ['Sl no', 'Meter name', 'Consumer No.', 'Sanct. Load Kwp', 'Average Consumption (Units)', 'Solar Capacity DC kwp', 'AC - Inverter Capacity KWp', 'Recommended Solar Capacity Kwp', 'Category of meter'];
+    var heads = ['Sl no', 'Meter name', 'Consumer No.', 'Sanct. Load Kwp', 'Average Consumption (Units)', 'Solar Capacity DC kwp', 'AC - Inverter Capacity KWp', 'Recommended Solar Capacity Kwp', BUF, 'Category of meter'];
     heads.forEach(function (h, i) {
       var c = ws.getCell(2, i + 1); c.value = h;
       c.font = { name: FONT, bold: true, color: { argb: 'FFFFFFFF' }, size: 10 };
@@ -75,7 +76,8 @@
 
     var first = 4, last = first + cons.length - 1, sumEnd = Math.max(50, last);
     var calcFirst = 11; // first data row on the Calculations sheet
-    var cc = { cycle: 4, m0: 5, count: 5 + N, total: 6 + N, avg: 7 + N, dc: 8 + N, load: 9 + N, rec: 10 + N, ac: 11 + N, work: 12 + N, notes: 13 + N };
+    var cc = { cycle: 4, m0: 5, count: 5 + N, total: 6 + N, avg: 7 + N, dc: 8 + N, load: 9 + N, rec: 10 + N, ac: 11 + N, buf: 12 + N, work: 13 + N, notes: 14 + N };
+    var checks = C.consumerChecks(cons, s);
     var CALC = 'Calculations';
 
     cons.forEach(function (c, i) {
@@ -89,12 +91,13 @@
       row.getCell(6).value = { formula: CALC + '!' + colL(cc.dc) + cr, result: r2(z.dc) };
       row.getCell(7).value = { formula: CALC + '!' + colL(cc.ac) + cr, result: r2(z.ac) };
       row.getCell(8).value = { formula: CALC + '!' + colL(cc.rec) + cr, result: r2(z.rec) };
-      row.getCell(9).value = c.category || '';
-      for (var k = 1; k <= 9; k++) { var cell = row.getCell(k); cell.font = { name: FONT, size: 10 }; cell.border = BORDER; }
-      row.getCell(4).numFmt = '0.00'; row.getCell(5).numFmt = '#,##0.00';
-      [6, 7, 8].forEach(function (k) { row.getCell(k).numFmt = '#,##0.00'; });
+      row.getCell(9).value = { formula: CALC + '!' + colL(cc.buf) + cr, result: r2(z.recBuf) };
+      row.getCell(10).value = c.category || '';
+      for (var k = 1; k <= 10; k++) { var cell = row.getCell(k); cell.font = { name: FONT, size: 10 }; cell.border = BORDER; }
+      row.getCell(4).numFmt = '0.00'; row.getCell(5).numFmt = '#,##0.00;[Red]-#,##0.00';
+      [6, 7, 8, 9].forEach(function (k) { row.getCell(k).numFmt = '#,##0.00'; });
       row.getCell(6).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: DC_FILL } };
-      row.getCell(9).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: CAT_FILL } };
+      row.getCell(10).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: CAT_FILL } };
       row.getCell(4).font = { name: FONT, size: 10, color: { argb: 'FF0000FF' } }; // input (blue)
       if (z.load == null) row.getCell(4).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: INPUT_FILL } };
     });
@@ -102,7 +105,7 @@
     // totals row (row 3), same formulas as the reference sheet
     ws.mergeCells('A3:B3');
     ws.getCell('A3').value = 'Total';
-    var tot = { load: 0, avg: 0, dc: 0, ac: 0, rec: 0 };
+    var tot = { load: 0, avg: 0, dc: 0, ac: 0, rec: 0, recBuf: 0 };
     sizes.forEach(function (z) { Object.keys(tot).forEach(function (k) { if (z[k] != null) tot[k] += z[k]; }); });
     ws.getCell('C3').value = { formula: 'COUNTA(C4:C' + sumEnd + ')', result: cons.length };
     ws.getCell('D3').value = { formula: 'SUM(D4:D' + sumEnd + ')', result: r2(tot.load) };
@@ -110,18 +113,20 @@
     ws.getCell('F3').value = { formula: 'SUM(F4:F' + sumEnd + ')', result: r2(tot.dc) };
     ws.getCell('G3').value = { formula: 'SUM(G4:G' + sumEnd + ')', result: r2(tot.ac) };
     ws.getCell('H3').value = { formula: 'SUM(H4:H' + sumEnd + ')', result: r2(tot.rec) };
-    styleRange(ws, 3, 1, 3, 9, function (c, r, k) { c.font = { name: FONT, bold: true, size: 10 }; c.border = BORDER; c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: HEAD2 } }; if (k >= 4 && k <= 8) c.numFmt = '#,##0.00'; });
+    ws.getCell('I3').value = { formula: 'SUM(I4:I' + sumEnd + ')', result: r2(tot.recBuf) };
+    styleRange(ws, 3, 1, 3, 10, function (c, r, k) { c.font = { name: FONT, bold: true, size: 10 }; c.border = BORDER; c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: HEAD2 } }; if (k >= 4 && k <= 9) c.numFmt = '#,##0.00'; });
 
     var nr = Math.max(last, 3) + 2;
     var notes = [
       'How the numbers are worked out (full workings on the Calculations sheet):',
       'Average Consumption = SUM of monthly units captured from the bills ÷ number of months' + (cons.some(function (c) { return c.cycle === 2; }) ? ' (÷ 2 more for bi-monthly bills)' : '') + '.',
-      'Solar Capacity DC kWp = Average Consumption ÷ ' + s.generationFactor + ' units per kWp per month (generation factor, input on Calculations!C5).',
+      'Solar Capacity DC kWp = Average Consumption ÷ ' + s.generationFactor + ' units per kWp per month (generation factor, input on Calculations!C5). Net-export (negative) months stay in the average; a meter whose average is below 0 needs 0 kWp.',
       'Recommended Solar Capacity = ' + (s.capAtSanctionedLoad ? 'MIN(Solar Capacity DC, Sanctioned Load), the net-metering limit' : 'Solar Capacity DC (no cap applied)') + '.  AC Inverter Capacity = Recommended ÷ DC:AC ratio ' + s.dcAcRatio + '.',
+      'With buffer = ' + (s.capAtSanctionedLoad ? 'MIN(Solar Capacity DC × (1 + ' + s.bufferPct + '%), Sanctioned Load)' : 'Solar Capacity DC × (1 + ' + s.bufferPct + '%)') + ': the contingency margin (input on Calculations!C8).',
       'Blue values are inputs read from the bills: edit Sanct. Load here, or monthly units on the Calculations sheet, and everything recalculates.'
     ];
     notes.forEach(function (t, i) {
-      ws.mergeCells(nr + i, 1, nr + i, 9);
+      ws.mergeCells(nr + i, 1, nr + i, 10);
       var c = ws.getCell(nr + i, 1); c.value = t; c.font = { name: FONT, size: 9, italic: i > 0, bold: i === 0, color: { argb: 'FF555555' } };
     });
 
@@ -129,7 +134,7 @@
     var wc = wb.addWorksheet(CALC, { views: [{ state: 'frozen', xSplit: 3, ySplit: 10 }], pageSetup: { orientation: 'landscape', fitToPage: true, fitToWidth: 1, fitToHeight: 0 } });
     wc.getColumn(1).width = 7; wc.getColumn(2).width = 22; wc.getColumn(3).width = 16; wc.getColumn(4).width = 9;
     for (var m = 0; m < N; m++) wc.getColumn(cc.m0 + m).width = 9;
-    [cc.count, cc.total, cc.avg, cc.dc, cc.load, cc.rec, cc.ac].forEach(function (k) { wc.getColumn(k).width = 13; });
+    [cc.count, cc.total, cc.avg, cc.dc, cc.load, cc.rec, cc.ac, cc.buf].forEach(function (k) { wc.getColumn(k).width = 13; });
     wc.getColumn(cc.work).width = 90; wc.getColumn(cc.notes).width = 40;
 
     wc.mergeCells(1, 1, 1, 8);
@@ -143,7 +148,8 @@
     var assum = [
       ['Generation factor (units per kWp per month)', s.generationFactor, 'Set in the app (default 112, as in the Royal Meadows sheet). DC kWp = Average ÷ this.', '0.0'],
       ['DC : AC ratio', s.dcAcRatio, 'Set in the app (default 1.2). AC inverter kW = Recommended kWp ÷ this.', '0.00'],
-      ['Cap recommended capacity at sanctioned load? (Yes/No)', s.capAtSanctionedLoad ? 'Yes' : 'No', 'Yes = Recommended is MIN(DC kWp, Sanctioned load).', '@']
+      ['Cap recommended capacity at sanctioned load? (Yes/No)', s.capAtSanctionedLoad ? 'Yes' : 'No', 'Yes = Recommended is MIN(DC kWp, Sanctioned load).', '@'],
+      ['Contingency buffer (%)', s.bufferPct, 'Set in the app (default 10). With buffer = DC kWp × (1 + this %), still capped at sanctioned load when C7 = Yes.', '0']
     ];
     assum.forEach(function (a, i) {
       var r = 5 + i;
@@ -153,12 +159,12 @@
       wc.getCell(r, 3).font = { name: FONT, size: 10, bold: true, color: { argb: 'FF0000FF' } };
       wc.getCell(r, 3).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: INPUT_FILL } };
     });
-    wc.mergeCells(5, 4, 5, 12); wc.mergeCells(6, 4, 6, 12); wc.mergeCells(7, 4, 7, 12);
+    wc.mergeCells(5, 4, 5, 12); wc.mergeCells(6, 4, 6, 12); wc.mergeCells(7, 4, 7, 12); wc.mergeCells(8, 4, 8, 12);
     wc.getColumn(2).width = 44;
     wc.getCell(9, 1).value = 'Month-wise units captured from the bills (blank = month not on any bill, or excluded in the app) → average → solar sizing';
     wc.getCell(9, 1).font = { name: FONT, bold: true, size: 11 };
 
-    var ch = ['Sl no', 'Meter name', 'Consumer No.', 'Billing cycle (months)'].concat(months.map(C.monthLabel)).concat(['Months counted', 'Total units', 'Average monthly units', 'Solar DC kWp required', 'Sanct. load kW', 'Recommended kWp', 'AC inverter kW', 'Working (values at export)', 'Notes']);
+    var ch = ['Sl no', 'Meter name', 'Consumer No.', 'Billing cycle (months)'].concat(months.map(C.monthLabel)).concat(['Months counted', 'Total units', 'Average monthly units', 'Solar DC kWp required', 'Sanct. load kW', 'Recommended kWp', 'AC inverter kW', 'With +' + s.bufferPct + '% buffer kWp', 'Working (values at export)', 'Notes']);
     ch.forEach(function (h, i) {
       var c = wc.getCell(10, i + 1); c.value = h;
       c.font = { name: FONT, bold: true, size: 10, color: { argb: 'FFFFFFFF' } };
@@ -193,12 +199,14 @@
       row.getCell(cc.count).value = mRange ? { formula: 'COUNT(' + mRange + ')', result: z.count } : 0;
       row.getCell(cc.total).value = mRange ? { formula: 'SUM(' + mRange + ')', result: z.total } : 0;
       row.getCell(cc.avg).value = { formula: 'IF(' + A(cc.count) + '=0,"",' + A(cc.total) + '/(' + A(cc.count) + '*' + A(cc.cycle) + '))', result: r2(z.avg) };
-      row.getCell(cc.dc).value = { formula: 'IF(' + A(cc.avg) + '="","",' + A(cc.avg) + '/$C$5)', result: r2(z.dc) };
+      row.getCell(cc.dc).value = { formula: 'IF(' + A(cc.avg) + '="","",MAX(0,' + A(cc.avg) + '/$C$5))', result: r2(z.dc) };
       row.getCell(cc.load).value = { formula: 'IF(ISNUMBER(' + ref(main) + '!D' + mr + '),' + ref(main) + '!D' + mr + ',"")', result: z.load == null ? '' : z.load };
       row.getCell(cc.rec).value = { formula: 'IF(' + A(cc.dc) + '="","",IF(AND($C$7="Yes",ISNUMBER(' + A(cc.load) + ')),MIN(' + A(cc.dc) + ',' + A(cc.load) + '),' + A(cc.dc) + '))', result: r2(z.rec) };
       row.getCell(cc.ac).value = { formula: 'IF(' + A(cc.rec) + '="","",' + A(cc.rec) + '/$C$6)', result: r2(z.ac) };
+      row.getCell(cc.buf).value = { formula: 'IF(' + A(cc.dc) + '="","",IF(AND($C$7="Yes",ISNUMBER(' + A(cc.load) + ')),MIN(' + A(cc.dc) + '*(1+$C$8/100),' + A(cc.load) + '),' + A(cc.dc) + '*(1+$C$8/100)))', result: r2(z.recBuf) };
       var work = z.count ? ('(' + z.monthsUsed.map(function (k) { return f(Number(c.months[k].units), 0); }).join(' + ') + ') = ' + f(z.total, 0) + ' units ÷ ' + z.count + ' months' + (z.cycle === 2 ? ' ÷ 2 (bi-monthly)' : '') + ' = ' + f(z.avg) + ' units/month  →  ' + f(z.avg) + ' ÷ ' + s.generationFactor + ' = ' + f(z.dc) + ' kWp DC  →  ' +
-        (s.capAtSanctionedLoad && z.load != null ? 'MIN(' + f(z.dc) + ', ' + f(z.load) + ') = ' : 'Recommended = ') + f(z.rec) + ' kWp  →  ' + f(z.rec) + ' ÷ ' + s.dcAcRatio + ' = ' + f(z.ac) + ' kW AC') : 'No months entered';
+        (s.capAtSanctionedLoad && z.load != null ? 'MIN(' + f(z.dc) + ', ' + f(z.load) + ') = ' : 'Recommended = ') + f(z.rec) + ' kWp  →  ' + f(z.rec) + ' ÷ ' + s.dcAcRatio + ' = ' + f(z.ac) + ' kW AC  ·  buffer: ' + f(z.dc) + ' × ' + (1 + z.bufferPct / 100).toFixed(2) + (s.capAtSanctionedLoad && z.load != null ? ', capped at ' + f(z.load) : '') + ' = ' + f(z.recBuf) + ' kWp') : 'No months entered';
+      if (z.netExporter) work = '(' + z.monthsUsed.map(function (k) { return f(Number(c.months[k].units), 0); }).join(' + ') + ') = ' + f(z.total, 0) + ' units ÷ ' + z.count + ' months = ' + f(z.avg) + ' units/month: below 0, the meter exports more than it uses  →  0 kWp';
       row.getCell(cc.work).value = work;
       var nt = [];
       if (z.capped) nt.push('Capped by sanctioned load (load extension may be needed for full offset)');
@@ -206,12 +214,13 @@
       if (conflicts.length) nt.push('Bills disagree for ' + conflicts.join(', ') + ' (see cell notes)');
       if (z.load == null) nt.push('Sanctioned load missing');
       if (toCheck.length) nt.push('Check against bill: ' + toCheck.join(', '));
+      (checks[i] || []).forEach(function (m) { if (!/^Buffer limited/.test(m) || !z.capped) nt.push(m.replace(/\.$/, '')); });
       row.getCell(cc.notes).value = nt.join('; ');
       for (var k = 1; k <= cc.notes; k++) {
         var cell = row.getCell(k);
         cell.border = BORDER;
         cell.font = { name: FONT, size: 10, color: k >= cc.m0 && k < cc.m0 + N || k === cc.cycle ? { argb: 'FF0000FF' } : (k === cc.load ? { argb: 'FF008000' } : undefined) };
-        if (k >= cc.m0 && k <= cc.ac) cell.numFmt = (k >= cc.avg ? '#,##0.00' : '#,##0');
+        if (k >= cc.m0 && k <= cc.buf) cell.numFmt = (k >= cc.avg ? '#,##0.00;[Red]-#,##0.00' : '#,##0;[Red]-#,##0');
         if (k === cc.work || k === cc.notes) cell.alignment = { wrapText: true, vertical: 'top' };
       }
       row.getCell(cc.dc).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: DC_FILL } };
@@ -219,8 +228,8 @@
     // totals
     var tr = calcFirst + cons.length;
     wc.getCell(tr, 2).value = 'Total';
-    [cc.total, cc.avg, cc.dc, cc.load, cc.rec, cc.ac].forEach(function (k) {
-      var key = { }; key[cc.total] = 'total'; key[cc.avg] = 'avg'; key[cc.dc] = 'dc'; key[cc.load] = 'load'; key[cc.rec] = 'rec'; key[cc.ac] = 'ac';
+    [cc.total, cc.avg, cc.dc, cc.load, cc.rec, cc.ac, cc.buf].forEach(function (k) {
+      var key = { }; key[cc.total] = 'total'; key[cc.avg] = 'avg'; key[cc.dc] = 'dc'; key[cc.load] = 'load'; key[cc.rec] = 'rec'; key[cc.ac] = 'ac'; key[cc.buf] = 'recBuf';
       var res = sizes.reduce(function (a, z) { var v = z[key[k]]; return a + (v == null ? 0 : v); }, 0);
       wc.getCell(tr, k).value = cons.length ? { formula: 'SUM(' + colL(k) + calcFirst + ':' + colL(k) + (tr - 1) + ')', result: r2(res) } : 0;
       wc.getCell(tr, k).numFmt = '#,##0.00';
@@ -228,7 +237,7 @@
     styleRange(wc, tr, 1, tr, cc.notes, function (c) { c.font = { name: FONT, bold: true, size: 10 }; c.border = BORDER; c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: HEAD2 } }; });
 
     var lg = tr + 2;
-    [['Legend', true], ['Blue text = value read from a bill (edit it to correct a misread); green text = pulled from the report sheet; black = formula.', false], ['Yellow fill = assumption you can change. Orange fill = month to check: 0 units, a value far from the meter\'s usual level, or an OCR reading the app was unsure of (see the cell note).', false], ['Formulas: Average = Total units ÷ (Months counted × Billing cycle); DC kWp = Average ÷ $C$5; Recommended = MIN(DC kWp, Sanct. load) when $C$7 = "Yes"; AC kW = Recommended ÷ $C$6.', false]].forEach(function (t, i) {
+    [['Legend', true], ['Blue text = value read from a bill (edit it to correct a misread); green text = pulled from the report sheet; black = formula.', false], ['Yellow fill = assumption you can change. Orange fill = month to check: 0 units, a net-export (negative, red) month, a value far from the meter\'s usual level, or an OCR reading the app was unsure of (see the cell note).', false], ['Formulas: Average = Total units ÷ (Months counted × Billing cycle); DC kWp = MAX(0, Average ÷ $C$5); Recommended = MIN(DC kWp, Sanct. load) when $C$7 = "Yes"; AC kW = Recommended ÷ $C$6; With buffer = MIN(DC kWp × (1 + $C$8%), Sanct. load).', false]].forEach(function (t, i) {
       wc.mergeCells(lg + i, 1, lg + i, Math.max(12, cc.ac));
       var c = wc.getCell(lg + i, 1); c.value = t[0]; c.font = { name: FONT, size: 9, bold: t[1], color: { argb: 'FF444444' } };
     });

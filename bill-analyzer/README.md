@@ -8,9 +8,10 @@ An Ananya Pundir app for SolarSquare.
 
 ## How it works
 
-1. **Upload bills.** Add any number of PDFs or photos (JPG/PNG/WEBP), from any DISCOM.
+1. **Upload bills.** Add any number of PDFs or photos (JPG/JPEG/JFIF/PNG/WEBP), from any DISCOM.
    - Digital PDFs are read instantly with PDF.js.
    - Scanned PDFs and photos are read with Tesseract OCR.
+   - **One PDF with many meters** is split by Consumer No. (see below).
    - Everything runs in the browser; bills are never uploaded anywhere.
 2. **Review by consumer number.** Bills sharing a consumer number are merged into one consumer.
    - Overlapping months are de-duplicated. When two bills disagree on a month, the newer bill wins and the clash is flagged.
@@ -19,7 +20,7 @@ An Ananya Pundir app for SolarSquare.
 
 | Sheet | What it contains |
 |---|---|
-| `<Site name>` | Same layout as the Royal Meadows sheet: Sl no, Meter name, Consumer No., Sanct. Load, Average Consumption, Solar DC kWp, AC Inverter, Recommended kWp, Category, with a Total row. All values are live formulas. |
+| `<Site name>` | Same layout as the Royal Meadows sheet: Sl no, Meter name, Consumer No., Sanct. Load, Average Consumption, Solar DC kWp, AC Inverter, Recommended kWp, **With +10% buffer kWp**, Category, with a Total row. All values are live formulas. |
 | `Calculations` | The assumptions (editable), a month-by-month units matrix, Months counted, Total, Average, DC kWp, Recommended, AC and a written working for every meter. |
 | `Charts` | Average consumption by meter, required vs recommended vs sanctioned capacity, and the monthly trend. |
 | `Source Log` | Each bill: DISCOM, consumer no., months captured, how it was read, and any warnings. |
@@ -32,6 +33,50 @@ An Ananya Pundir app for SolarSquare.
 | Solar Capacity DC kWp | Average ÷ generation factor (default **112** units/kWp/month) | 5,247 ÷ 112 = **46.85** kWp |
 | Recommended kWp | MIN(DC kWp, Sanctioned load) — cap can be switched off | MIN(46.85, 18) = **18** kWp |
 | AC Inverter kW | Recommended ÷ DC:AC ratio (default **1.2**) | 18 ÷ 1.2 = **15** kW |
+| With buffer kWp | MIN(DC kWp × (1 + buffer %), Sanctioned load); buffer default **10%** | MIN(46.85 × 1.10, 18) = **18** kWp |
+
+## One PDF, several meters
+
+A society often sends one PDF holding the bills of every meter (lift, pumps, common lights…). **Each Consumer No. is one meter**, so the app reads every page (up to 200) and splits the PDF wherever the Consumer No. changes:
+
+| Pages | Consumer No. on the page | Becomes |
+|---|---|---|
+| 1–2 | 170012345678 (page 2 is the history, no number) | `bills.pdf · pp. 1–2 (meter 1 of 3)` |
+| 3–4 | 170012345679 | `bills.pdf · pp. 3–4 (meter 2 of 3)` |
+| 5 | 170099990001 | `bills.pdf · p. 5 (meter 3 of 3)` |
+
+- Pages without a Consumer No. stay with the bill before them; a cover page joins the first bill.
+- Only a **labelled** Consumer No. (Consumer No., ग्राहक क्रमांक, CA No., Account No.…) starts a new meter; a guessed number never splits a PDF.
+- A Consumer No. that appears again later (another month of the same meter) is merged into that meter, as with separate files.
+- A page showing two different Consumer Nos. is flagged for checking.
+- Scanned and old-font PDFs are split after OCR.
+
+## Net-metered meters (negative months)
+
+A net-metered meter can export more than it imports, so a month's net units can be negative. Bills print it as `-290`, `−290`, `(290)` or `290 Cr`; all four are read as **−290**. Dates (`05-11-2026`), ranges (`120–130`) and spaced dashes (`Units – 290`) stay positive.
+
+| Rule | Example |
+|---|---|
+| Negative months **stay negative** and lower that meter's average | (120 + 95 − 40 − 160 …) ÷ 12 = **−23.75** units/month |
+| DC, Recommended, AC and buffer never go below 0 | −23.75 ÷ 112 → **0 kWp** ("Net exporter") |
+| Each negative month is flagged **net export** (amber in the app, red in Excel) | so a misread minus sign is caught |
+
+## Contingency checks
+
+Shown on each meter in step 2 and in the Notes column of the Calculations sheet:
+
+- **Net exporter**: the average is below 0, so 0 kWp is recommended.
+- **Buffer limited by sanctioned load**: the +10% does not fit under the load; a load extension is needed.
+- **Consumer No. one digit apart** from another meter, when either was read by OCR: possibly one meter split in two by a misread. Exact numbers from PDF text are not flagged, because society meters often have consecutive numbers.
+- **Same units as another meter for 3+ months**: possibly the same bill uploaded twice.
+- **No usable months**, or **Consumer No. missing**.
+
+## Photos
+
+- Large phone photos (24–108 MP) are scaled to OCR size (≈2400 px wide, at most 12 MP) so they also work on iPhone Safari, whose canvas limit is 16.7 MP.
+- EXIF orientation is applied. A photo taken sideways or upside down is detected (little found) and re-read at 90°, 270° and 180°; the best reading wins and is noted.
+- The file type is checked from its first bytes, so a JPEG named `.jfif`, with no extension or with a wrong extension still reads.
+- An iPhone HEIC photo the browser cannot open gets a clear message on how to share it as JPEG.
 
 ## Supported bills
 

@@ -18,7 +18,7 @@
   var AMOUNT_KW = /(\brs\.?\b|₹|\bamount\b|\bamt\b|\binr\b|\bpaid\b|\bpayment\b|\bcharges?\b|\bbill\s*value\b)/i;
   var READING_KW = /\b(reading|rdg|meter\s*status|date)\b/i;
 
-  var DEFAULTS = { generationFactor: 112, dcAcRatio: 1.2, capAtSanctionedLoad: true };
+  var DEFAULTS = { generationFactor: 112, dcAcRatio: 1.2, capAtSanctionedLoad: true, bufferPct: 10 };
 
   var DISCOMS = [
     [/msedcl|mahavitaran|maharashtra\s+state\s+electricity/i, 'MSEDCL'],
@@ -402,21 +402,34 @@
     return res;
   }
 
+  /* Net-metered meters can export more than they import, so a month's net units can be negative.
+   * Bills print that as -290, −290 (Unicode minus), (290) or 290 Cr. A minus only counts when it touches the digits
+   * and does not follow a digit, so dates (05-11-2026), ranges (120–130) and spaced dashes ("Sep-26 – 874") stay positive. */
+  var SIGN = '[\\-\\u2212\\u2013]';
+  var CREDIT_AFTER = /^\s*(?:cr\b\.?|credit\b|exp(?:ort)?\b)/i;
+  function signedValue(text, s, e, sign, digits) {
+    var v = num(digits);
+    if (sign) return -v;
+    if (text.charAt(s - 1) === '(' && text.charAt(e) === ')') return -v;
+    if (CREDIT_AFTER.test(text.slice(e, e + 8))) return -v;
+    return v;
+  }
+
   function findNumbers(ln, months) {
     var out = [], text = ln.text, m;
-    var re = /(?<![A-Za-z0-9.\/\-:])(\d{1,3}(?:,\d{2,3})+|\d+)(\.\d+)?(?![A-Za-z0-9\/:]|[\-.]\d)/g;
+    var re = new RegExp('(?<![A-Za-z0-9.\\/:\\-\\u2212\\u2013])(' + SIGN + ')?(\\d{1,3}(?:,\\d{2,3})+|\\d+)(\\.\\d+)?(?![A-Za-z0-9\\/:]|[\\-.]\\d)', 'g');
     while ((m = re.exec(text))) {
       var s = m.index, e = s + m[0].length;
       if (months && months.some(function (mo) { return s < mo.end && e > mo.start; })) continue;
       var sp = spanX(ln, s, e);
       var tok = null;
       for (var ti = 0; ti < (ln.toks || []).length; ti++) { var t = ln.toks[ti]; if (sp.cx >= t.x - 1 && sp.cx <= t.x + (t.w || 0) + 1) { tok = t; break; } }
-      out.push({ v: num(m[0]), raw: m[0], start: s, end: e, cx: sp.cx, x0: sp.x0, x1: sp.x1, unsure: !!(tok && tok.unsure) });
+      out.push({ v: signedValue(text, s, e, m[1], m[2] + (m[3] || '')), raw: m[0], start: s, end: e, cx: sp.cx, x0: sp.x0, x1: sp.x1, unsure: !!(tok && tok.unsure) });
     }
     return out;
   }
 
-  function plausibleUnits(v) { return isFinite(v) && v >= 0 && v <= 2000000; }
+  function plausibleUnits(v) { return isFinite(v) && v >= -2000000 && v <= 2000000; }
 
   /* ------------------------------------------------------------------ history strategies */
   function headerAbove(lines, i, page) {
@@ -546,8 +559,9 @@
   }
 
   /* ------------------------------------------------------------------ field extraction */
-  function findConsumerId(lines) {
-    var best = null;
+  /** Every labelled consumer-number candidate on these lines, best first (ties keep page order). */
+  function findConsumerIds(lines) {
+    var all = [];
     lines.forEach(function (ln, i) {
       ID_LABELS.forEach(function (pair) {
         var re = new RegExp(pair[0].source, 'gi'), m;
@@ -569,12 +583,13 @@
           if (digits.length < 6 || digits.length > 20) continue;
           if (/^\d{1,2}[\-\/]\d{1,2}[\-\/]\d{2,4}$/.test(val)) continue; // a date
           var score = pair[1] + (digits.length >= 9 ? 1 : 0);
-          if (!best || score > best.score) best = { value: val, score: score, label: m[0].trim(), line: i };
+          all.push({ value: val, score: score, label: m[0].trim(), line: i });
         }
       });
     });
-    return best;
+    return all.map(function (x, k) { x._k = k; return x; }).sort(function (a, b) { return b.score - a.score || a._k - b._k; });
   }
+  function findConsumerId(lines) { var all = findConsumerIds(lines); return all.length ? all[0] : null; }
 
   function findSanctionedLoad(text) {
     var pats = [
@@ -674,9 +689,14 @@
 
   var CUR_UNITS_LABEL = '(units?\\s*(?:consumed|billed)|billed\\s*units|net\\s*(?:billed\\s*)?units|total\\s*(?:consumption|units)|consumption\\s*\\(?\\s*(?:kwh|units)\\s*\\)?|current\\s*consumption|units\\s*\\(\\s*kwh\\s*\\))';
   function findCurrentUnits(text, lines) {
-    var re = new RegExp(CUR_UNITS_LABEL + '[ \\t:.\\-=]*(\\d{1,3}(?:,\\d{2,3})+|\\d+)(\\.\\d+)?(?![\\d\\/\\-])', 'i');
+    // groups: 2 = minus touching the digits, 3 = "(", 4+5 = the number, 6 = ")". A spaced dash ("Units - 290") is a separator.
+    var re = new RegExp(CUR_UNITS_LABEL + '[ \\t:.=]*(?:' + SIGN + '\\s+)?(' + SIGN + '(?=\\d))?(\\()?(\\d{1,3}(?:,\\d{2,3})+|\\d+)(\\.\\d+)?(?![\\d\\/\\-])(\\))?', 'i');
     var m = re.exec(text);
-    if (m) return num(m[2] + (m[3] || ''));
+    if (m) {
+      var v = num(m[4] + (m[5] || ''));
+      var neg = !!m[2] || (!!m[3] && !!m[6]) || CREDIT_AFTER.test(text.slice(m.index + m[0].length, m.index + m[0].length + 8));
+      return neg ? -v : v;
+    }
     // a readings table: the label heads a column and the value sits underneath (MSEDCL "एकूण वापर")
     var lre = new RegExp(CUR_UNITS_LABEL, 'gi');
     for (var i = 0; lines && i < lines.length; i++) {
@@ -687,7 +707,8 @@
           if (lines[j].page !== lines[i].page) break;
           lines[j].toks.forEach(function (t) {
             var cx = t.x + (t.w || 0) / 2;
-            if (best == null && /^\d{1,3}(?:,\d{2,3})+$|^\d+(?:\.\d+)?$/.test(t.str.trim()) && cx > sx.x0 - 20 && cx < sx.x1 + 20) best = num(t.str);
+            var ts = t.str.trim(), tm = /^([\-−–])?\(?(\d{1,3}(?:,\d{2,3})+|\d+(?:\.\d+)?)\)?(\s*cr\.?)?$/i.exec(ts);
+            if (best == null && tm && cx > sx.x0 - 20 && cx < sx.x1 + 20) best = (tm[1] || /^\(.*\)$/.test(ts) || tm[3] ? -1 : 1) * num(tm[2]);
           });
         }
         if (best != null) return best;
@@ -764,6 +785,8 @@
     var odd = months.filter(function (m) { return m.unusual; }).map(function (m) { return monthLabel(m.key) + ' (' + m.units + ')'; });
     if (unsure.length) warnings.push('OCR unsure of units for ' + unsure.join(', ') + ' — check against the bill.');
     if (odd.length) warnings.push('Unusual value for ' + odd.join(', ') + ' — far from this meter\'s normal level, possibly misread.');
+    var neg = months.filter(function (m) { return m.units < 0; }).map(function (m) { return monthLabel(m.key) + ' (' + m.units + ')'; });
+    if (neg.length) warnings.push('Net export (negative units) for ' + neg.join(', ') + ' — kept negative in the average; check the sign on the bill.');
     if (!load) warnings.push('Sanctioned load not found.');
     if (months.length === 0) warnings.push('No month-wise units found.');
     else if (months.length < 6) warnings.push('Only ' + months.length + ' month(s) of history found — check the bill.');
@@ -1023,7 +1046,8 @@
   function flagUnusual(list) {
     var vals = list.map(function (m) { return Number(m.units); }).filter(function (v) { return isFinite(v) && v > 0; });
     var out = {};
-    if (vals.length < 4) return out;
+    // a net-metered meter swings around zero by nature: its months are checked by sign instead ("net export")
+    if (vals.length < 4 || list.some(function (m) { return Number(m.units) < 0; })) return out;
     var med = median(vals);
     list.forEach(function (m) { var v = Number(m.units); if (isFinite(v) && v > 0 && (v < med * 0.35 || v > med * 3)) out[m.key] = true; });
     return out;
@@ -1052,6 +1076,7 @@
       if (m.unsure) f.push(/bar length/.test(m.method || '') ? 'estimated from graph' : 'OCR unsure');
       if (fl[k]) f.push('unusual');
       if (Number(m.units) === 0) f.push('0 units');
+      if (Number(m.units) < 0) f.push('net export');
       if (f.length) out[k] = f;
     });
     return out;
@@ -1098,12 +1123,91 @@
     var used = keys.filter(function (k) { var m = c.months[k]; return m.include && m.units != null && m.units !== '' && isFinite(m.units); });
     var total = used.reduce(function (s, k) { return s + Number(c.months[k].units); }, 0);
     var cycle = c.cycle || 1;
+    // Negative (net-export) months stay in the total, so they lower this meter's average. A meter that exports more
+    // than it imports overall needs no more solar: its DC requirement is 0, never negative.
     var avg = used.length ? total / (used.length * cycle) : null;
-    var dc = avg != null ? avg / settings.generationFactor : null;
+    var dc = avg != null ? Math.max(0, avg / settings.generationFactor) : null;
     var load = c.sanctionedLoad != null && c.sanctionedLoad !== '' && isFinite(c.sanctionedLoad) ? Number(c.sanctionedLoad) : null;
-    var rec = dc == null ? null : (settings.capAtSanctionedLoad && load != null ? Math.min(dc, load) : dc);
+    var capOn = settings.capAtSanctionedLoad && load != null;
+    var rec = dc == null ? null : (capOn ? Math.min(dc, load) : dc);
     var ac = rec == null ? null : rec / settings.dcAcRatio;
-    return { monthsUsed: used, count: used.length, total: total, cycle: cycle, avg: avg, dc: dc, load: load, rec: rec, ac: ac, capped: rec != null && dc != null && rec < dc };
+    // contingency: the buffer is added to the DC requirement, and the sanctioned-load cap still applies after it
+    var b = isFinite(settings.bufferPct) ? Math.max(0, Number(settings.bufferPct)) : DEFAULTS.bufferPct;
+    var dcBuf = dc == null ? null : dc * (1 + b / 100);
+    var recBuf = dcBuf == null ? null : (capOn ? Math.min(dcBuf, load) : dcBuf);
+    var negMonths = used.filter(function (k) { return Number(c.months[k].units) < 0; });
+    return {
+      monthsUsed: used, count: used.length, total: total, cycle: cycle, avg: avg, dc: dc, load: load, rec: rec, ac: ac,
+      capped: rec != null && dc != null && rec < dc, bufferPct: b, recBuf: recBuf, acBuf: recBuf == null ? null : recBuf / settings.dcAcRatio,
+      bufferCapped: recBuf != null && dcBuf != null && recBuf < dcBuf - 1e-9, negMonths: negMonths, netExporter: avg != null && avg < 0
+    };
+  }
+
+  /* ------------------------------------------------------------------ one PDF, several meters */
+  /**
+   * pages: [{ page, items }] in page order. Each Consumer No. is one meter, so a page showing a new Consumer No.
+   * starts a new bill; pages with no Consumer No. (page 2 of a bill, a history page) stay with the bill before them,
+   * and pages before the first Consumer No. join the first bill. Only labelled numbers split a PDF: guesses never do.
+   * Returns [{ consumerId, pages: [pageNo…], multiIdPages: [pageNo…] }].
+   */
+  function pageConsumerIds(items) {
+    var legacy = isYogesh(items.map(function (i) { return i && i.str ? i.str : ''; }).join(' '));
+    if (legacy) items = items.map(function (i) { return i && i.str && /[¡-ÿ]/.test(i.str) ? Object.assign({}, i, { str: decodeYogesh(i.str) }) : i; });
+    var lines = buildLines(items), all = findConsumerIds(lines);
+    var best = all.length ? all[0] : null;
+    var strong = {}; all.forEach(function (x) { if (x.score >= 9) strong[normId(x.value)] = 1; });
+    return { best: best && best.score >= 7 ? best : null, distinct: Object.keys(strong) };
+  }
+
+  function segmentPages(pages) {
+    var segs = [], cur = null;
+    pages.forEach(function (pg) {
+      var ids = pageConsumerIds(pg.items || []), id = ids.best ? normId(ids.best.value) : '';
+      if (!cur || (id && cur.key && id !== cur.key)) { cur = { key: id, consumerId: ids.best ? ids.best.value : '', pages: [], multiIdPages: [] }; segs.push(cur); }
+      else if (id && !cur.key) { cur.key = id; cur.consumerId = ids.best.value; }
+      cur.pages.push(pg.page);
+      if (ids.distinct.length > 1) cur.multiIdPages.push(pg.page);
+    });
+    return segs.map(function (s) { return { consumerId: s.consumerId, pages: s.pages, multiIdPages: s.multiIdPages }; });
+  }
+
+  /* ------------------------------------------------------------------ contingency checks across meters */
+  function digitDiff(a, b) {
+    if (a.length !== b.length) return Infinity;
+    var d = 0; for (var i = 0; i < a.length; i++) if (a[i] !== b[i]) d++;
+    return d;
+  }
+  /**
+   * Edge cases that would silently skew the society total. Returns { consumerIndex: [message…] }:
+   *  - two Consumer Nos. one digit apart when either was read by OCR (a misread splits one meter in two). Society meters
+   *    often have consecutive numbers, so two exact numbers from PDF text are never flagged, and nothing is merged automatically.
+   *  - two meters with the same units for 3+ months (the same bill read twice under different numbers)
+   *  - a meter that exports more than it imports overall (net exporter: 0 kWp)
+   *  - a meter with no usable months, or no Consumer No.
+   */
+  function consumerChecks(consumers, settings) {
+    var out = {};
+    function add(i, msg) { (out[i] = out[i] || []).push(msg); }
+    var ids = consumers.map(function (c) { return normId(c.consumerId); });
+    var ocr = consumers.map(function (c) { return c.idSrc === 'ocr' || (!c.idSrc && Object.keys(c.months || {}).some(function (k) { return c.months[k].srcType === 'ocr'; })); });
+    consumers.forEach(function (c, i) {
+      var z = sizeConsumer(c, settings);
+      if (!ids[i]) add(i, 'Consumer No. missing — type it in so this meter is kept separate.');
+      if (!z.count) add(i, 'No usable months — add units or remove this meter.');
+      if (z.netExporter) add(i, 'Net exporter: average is ' + round(z.avg) + ' units/month, so recommended solar is 0 kWp.');
+      else if (z.negMonths.length) add(i, z.negMonths.length + ' net-export month' + (z.negMonths.length > 1 ? 's' : '') + ' (' + z.negMonths.map(monthLabel).join(', ') + ') lower this average.');
+      if (z.bufferCapped && !z.capped) add(i, 'Buffer limited by sanctioned load: a load extension is needed for the full +' + z.bufferPct + '%.');
+      for (var j = 0; j < consumers.length; j++) {
+        if (j === i || !ids[i] || !ids[j]) continue;
+        if ((ocr[i] || ocr[j]) && digitDiff(ids[i], ids[j]) === 1) add(i, 'Consumer No. differs by one digit from c' + (j + 1) + ' (' + consumers[j].consumerId + '): check it is not a misread of the same meter.');
+        var same = Object.keys(c.months || {}).filter(function (k) {
+          var a = c.months[k], b = (consumers[j].months || {})[k];
+          return a && b && a.units != null && Number(a.units) !== 0 && Number(a.units) === Number(b.units);
+        });
+        if (same.length >= 3) add(i, 'Same units as c' + (j + 1) + ' for ' + same.length + ' months: possibly the same bill uploaded twice.');
+      }
+    });
+    return out;
   }
 
   function unionMonths(consumers) {
@@ -1120,6 +1224,8 @@
     parseText: function (t, o) { return parseBill(textToItems(t), o); },
     mergeIntoConsumer: mergeIntoConsumer,
     sizeConsumer: sizeConsumer,
+    segmentPages: segmentPages,
+    consumerChecks: consumerChecks,
     unionMonths: unionMonths,
     monthFlags: monthFlags,
     flagUnusual: flagUnusual,

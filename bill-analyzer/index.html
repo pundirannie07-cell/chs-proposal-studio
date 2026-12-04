@@ -129,7 +129,12 @@ td.srcc .pill{margin:2px 0}
 td .src{font-size:12px;color:var(--mute);max-width:160px;overflow:hidden;text-overflow:ellipsis;display:inline-block;vertical-align:middle}
 .addm{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap}
 .addm input{min-height:36px;border-radius:8px;border:1px solid var(--line);background:var(--input);color:var(--ink);font:500 14px var(--font);padding:0 8px}
-.calc{margin-top:12px;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.calc{margin-top:12px;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px}
+@media (max-width:760px){.calc{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.calc .buf{border-style:dashed}
+.checks{margin:-4px 0 10px}
+.checks .pill{white-space:normal;text-align:left}
+.kbuf{display:block;font-size:12px;color:var(--mute);margin-top:2px}
 .calc div{border:1px solid var(--line);border-radius:12px;padding:10px;background:var(--panel)}
 .calc b{display:block;font:400 24px/1.1 var(--serif);font-variant-numeric:tabular-nums}
 .calc span{font-size:12px;color:var(--mute)}
@@ -146,7 +151,8 @@ td .src{font-size:12px;color:var(--mute);max-width:160px;overflow:hidden;text-ov
 @media (max-width:900px){.grid2{grid-template-columns:minmax(0,1fr)}}
 .panel{border:1px solid var(--line);border-radius:14px;padding:16px;background:var(--wash)}
 
-.settings{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-bottom:16px}
+.settings{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-bottom:16px}
+@media (max-width:1000px){.settings{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media (max-width:760px){.settings{grid-template-columns:minmax(0,1fr)}}
 .settings label{display:block;font-size:12px;color:var(--mute);margin-bottom:4px}
 .settings .hint{font-size:12px;color:var(--mute);margin-top:4px}
@@ -196,7 +202,7 @@ table.report tr.tot td{font-weight:700;background:var(--panel)}
       <div class="kpi"><b id="kCons">0</b><span>Consumer numbers</span></div>
       <div class="kpi"><b id="kBills">0</b><span>Bills read</span></div>
       <div class="kpi"><b id="kAvg">0</b><span>Avg units / month (all meters)</span></div>
-      <div class="kpi"><b id="kRec">0</b><span>Recommended solar kWp</span></div>
+      <div class="kpi"><b id="kRec">0</b><span>Recommended solar kWp</span><small id="kBuf" class="kbuf"></small></div>
     </div>
   </section>
 
@@ -215,8 +221,8 @@ table.report tr.tot td{font-weight:700;background:var(--panel)}
     <div class="drop" id="drop" tabindex="0" role="button" aria-label="Choose bill files to upload">
       <svg class="i big"><use href="#i-upload"/></svg>
       <strong>Drop bills here or click to choose</strong>
-      <span>PDF, JPG, PNG or WEBP · English, मराठी or हिन्दी bills · several months of the same consumer are merged automatically</span>
-      <input type="file" id="file" multiple accept=".pdf,.jpg,.jpeg,.png,.webp,application/pdf,image/*" class="sr">
+      <span>PDF, JPG/JPEG, PNG or WEBP (phone photos too) · English, मराठी or हिन्दी bills · one PDF with many meters is split by Consumer No. · several months of the same consumer are merged automatically</span>
+      <input type="file" id="file" multiple accept=".pdf,.jpg,.jpeg,.jfif,.png,.webp,.heic,.heif,application/pdf,image/*" class="sr">
     </div>
     <div class="langrow">
       <label for="ocrLang">Bill language for scans &amp; photos</label>
@@ -250,6 +256,7 @@ table.report tr.tot td{font-weight:700;background:var(--panel)}
       <div><label for="genF">Generation factor (units per kWp per month)</label><input id="genF" type="number" step="0.1" min="1"><div class="hint">Solar DC kWp = Average units ÷ this. Default 112.</div></div>
       <div><label for="ratio">DC : AC ratio</label><input id="ratio" type="number" step="0.01" min="0.5"><div class="hint">AC inverter kW = Recommended kWp ÷ this. Default 1.2.</div></div>
       <div><label for="cap">Cap at sanctioned load</label><select id="cap"><option value="yes">Yes: Recommended = MIN(DC, sanctioned load)</option><option value="no">No: Recommended = DC</option></select><div class="hint">Net-metering limit in most states.</div></div>
+      <div><label for="buf">Contingency buffer (%)</label><input id="buf" type="number" step="1" min="0" max="100"><div class="hint">Extra kWp on top of the DC need, still capped at sanctioned load. Default 10%.</div></div>
     </div>
     <div class="tbl-wrap" style="max-height:none"><table class="report" id="report"></table></div>
     <div class="grid2">

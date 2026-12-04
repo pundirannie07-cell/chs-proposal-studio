@@ -285,5 +285,62 @@ eq('ticks: 12 months from bar heights', ad.months.length, 12);
 eq('ticks: Dec-25 ≈ 48 units', ad.months.find(m => m.key === '2025-12').units, 48);
 eq('ticks: flagged as estimates', ad.months.every(m => m.unsure && /bar length/.test(m.method)), true);
 
+// 18. Net-metered meters: negative months in every printed form; dates and ranges stay positive
+const net = `MSEDCL
+Consumer No: 170012345678          Bill Date: 05-11-2026
+Sanctioned Load: 10 kW
+Month      Units
+JUN-26     120
+JUL-26     -85
+AUG-26     (140)
+SEP-26     60 Cr
+OCT-26     −210
+NOV-26     95`;
+r = C.parseText(net, { today });
+eq('negative: -85, (140), 60 Cr, −210', units(r), ['Jun-26:120', 'Jul-26:-85', 'Aug-26:-140', 'Sep-26:-60', 'Oct-26:-210', 'Nov-26:95']);
+eq('negative: bill date untouched', r.billDate, '2026-11-05');
+eq('negative: warned', r.warnings.some(w => /^Net export/.test(w)), true);
+const cur = s => C.parseText('MSEDCL\nConsumer No: 170012345678\nBill Month: Nov-2026\n' + s, { today }).months.map(m => m.units)[0];
+eq('current units: "Net units: -290"', cur('Net units: -290'), -290);
+eq('current units: spaced dash is a separator', cur('Units consumed - 290'), 290);
+eq('current units: (290) is negative', cur('Net billed units (290)'), -290);
+
+// 19. Sizing with negative months (kept negative) and the contingency buffer
+const mk = (id, vals, load) => ({ consumerId: id, sanctionedLoad: load, cycle: 1, months: Object.fromEntries(vals.map((u, i) => ['2026-' + String(i + 1).padStart(2, '0'), { units: u, include: true }])) });
+const S = Object.assign({}, C.DEFAULTS);
+z = C.sizeConsumer(mk('1', [1200, 1200, -300, 1200], 50), S);
+eq('negative month lowers the average', C.round(z.avg), 825);
+eq('buffer +10% on DC, below the load', [C.round(z.dc), C.round(z.recBuf)], [7.37, 8.1]);
+z = C.sizeConsumer(mk('2', [100, -400, -400], 10), S);
+eq('net exporter → 0 kWp, never negative', [C.round(z.avg), z.dc, z.rec, z.recBuf, z.netExporter], [-233.33, 0, 0, 0, true]);
+z = C.sizeConsumer(mk('3', [2800, 2800, 2800], 20), S);
+eq('already capped: buffer adds nothing', [z.rec, z.recBuf, z.capped], [20, 20, true]);
+eq('already capped: one message, not two', C.consumerChecks([mk('3', [2800, 2800, 2800], 20)], S)[0], undefined);
+z = C.sizeConsumer(mk('4', [2100, 2100, 2100], 20), S);
+eq('buffer pushed past the load → capped + flagged', [C.round(z.rec), z.recBuf, z.bufferCapped], [18.75, 20, true]);
+eq('buffer 0% = recommended', C.round(C.sizeConsumer(mk('5', [1120], null), Object.assign({}, S, { bufferPct: 0 })).recBuf), 10);
+
+// 20. One PDF, several meters: split where the Consumer No. changes
+const pg = (n, text) => ({ page: n, items: C.textToItems(text).map(i => Object.assign(i, { page: n })) });
+const segs = C.segmentPages([
+  pg(1, 'MSEDCL\nConsumer No: 170012345678\nName: SUNRISE CHS LIFT\nUnits Consumed: 812'),
+  pg(2, 'Consumption History\nNOV-26 812\nOCT-26 790'),
+  pg(3, 'MSEDCL\nConsumer No: 170012345679\nName: SUNRISE CHS PUMP'),
+  pg(4, 'MSEDCL\nग्राहक क्रमांक : 170099990001\nName: SUNRISE CHS LIGHTS'),
+  pg(5, 'MSEDCL\nConsumer No: 170012345678\nName: SUNRISE CHS LIFT (previous month)')
+]);
+eq('split: 4 bills from 5 pages', segs.map(s => s.consumerId + ':' + s.pages.join('+')), ['170012345678:1+2', '170012345679:3', '170099990001:4', '170012345678:5']);
+eq('split: cover page joins the first bill', C.segmentPages([pg(1, 'Index of bills'), pg(2, 'Consumer No: 111122223333'), pg(3, 'Consumer No: 444455556666')]).map(s => s.pages.join('+')), ['1+2', '3']);
+eq('split: a guessed number never splits', C.segmentPages([pg(1, 'Consumer No: 111122223333'), pg(2, 'Ref 999988887777 999988887777')]).length, 1);
+eq('split: page with two Consumer Nos. flagged', C.segmentPages([pg(1, 'Consumer No: 111122223333\nConsumer No: 444455556666')])[0].multiIdPages, [1]);
+
+// 21. Contingency checks across meters
+const ch = C.consumerChecks([Object.assign(mk('170012345678', [500, 520, 510], 10), { idSrc: 'ocr' }), mk('170012345673', [500, 520, 510], 10), mk('', [100, -400], 5)], S);
+eq('check: one-digit-apart Consumer Nos. (OCR)', ch[0].some(m => /one digit/.test(m)), true);
+eq('check: neighbouring meters from exact PDF text not flagged', C.consumerChecks([Object.assign(mk('170012345678', [500], 10), { idSrc: 'text' }), Object.assign(mk('170012345679', [900], 10), { idSrc: 'text' })], S)[0], undefined);
+eq('net meter: no "unusual" noise', Object.keys(C.flagUnusual([100, 90, -40, -160, 30, 110].map((u, i) => ({ key: 'k' + i, units: u })))).length, 0);
+eq('check: same units for 3 months', ch[1].some(m => /same bill uploaded twice/.test(m)), true);
+eq('check: missing number + net exporter', [ch[2].some(m => /missing/.test(m)), ch[2].some(m => /Net exporter/.test(m))], [true, true]);
+
 console.log(fails ? `\n${fails} FAILED` : '\nALL PASSED');
 process.exit(fails ? 1 : 0);

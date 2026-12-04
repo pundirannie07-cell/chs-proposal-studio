@@ -106,20 +106,67 @@
     return job;
   }
 
-  function imageToCanvas(file) {
-    return new Promise(function (resolve, reject) {
-      var img = new Image(), url = URL.createObjectURL(file);
-      img.onload = function () {
-        var scale = Math.min(3, Math.max(1, 2200 / Math.max(img.width, 1)));
-        var cv = document.createElement('canvas');
-        cv.width = Math.round(img.width * scale); cv.height = Math.round(img.height * scale);
-        var g = cv.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, cv.width, cv.height);
-        g.filter = 'grayscale(1) contrast(1.25)'; g.drawImage(img, 0, 0, cv.width, cv.height);
-        URL.revokeObjectURL(url); resolve(cv);
-      };
-      img.onerror = function () { URL.revokeObjectURL(url); reject(new Error('This image format cannot be opened in the browser (try JPG or PNG).')); };
-      img.src = url;
-    });
+  /* ---- what a file really is. Phones and WhatsApp often send JPEGs with no type, a .jfif name or the wrong extension,
+   * so look at the first bytes instead of trusting the name. */
+  function sniffType(file) {
+    return file.slice(0, 16).arrayBuffer().then(function (buf) {
+      var b = new Uint8Array(buf), asc = String.fromCharCode.apply(null, b);
+      if (asc.indexOf('%PDF') >= 0) return 'pdf';
+      if (b[0] === 0xFF && b[1] === 0xD8) return 'image';                       // JPEG / JFIF
+      if (b[0] === 0x89 && asc.slice(1, 4) === 'PNG') return 'image';
+      if (asc.slice(0, 4) === 'RIFF' && asc.slice(8, 12) === 'WEBP') return 'image';
+      if (asc.slice(0, 3) === 'GIF' || asc.slice(0, 2) === 'BM') return 'image';
+      if (asc.slice(4, 8) === 'ftyp') return /heic|heix|hevc|heif|mif1|msf1/.test(asc.slice(8, 12)) ? 'heic' : 'image';
+      return /pdf$/i.test(file.type) || /\.pdf$/i.test(file.name) ? 'pdf' : 'image';
+    }).catch(function () { return /pdf$/i.test(file.type) || /\.pdf$/i.test(file.name) ? 'pdf' : 'image'; });
+  }
+
+  /** Decode a photo the right way up (EXIF orientation). Returns { src, w, h, close }. */
+  function decodeImage(file) {
+    function viaImg() {
+      return new Promise(function (resolve, reject) {
+        var img = new Image(), url = URL.createObjectURL(file);
+        img.onload = function () { resolve({ src: img, w: img.naturalWidth, h: img.naturalHeight, close: function () { URL.revokeObjectURL(url); } }); };
+        img.onerror = function () { URL.revokeObjectURL(url); reject(new Error('This image cannot be opened in the browser. Save it as JPG or PNG and upload again.')); };
+        img.src = url;
+      });
+    }
+    if (!window.createImageBitmap) return viaImg();
+    return createImageBitmap(file, { imageOrientation: 'from-image' })
+      .then(function (bm) { return { src: bm, w: bm.width, h: bm.height, close: function () { if (bm.close) bm.close(); } }; })
+      .catch(viaImg);
+  }
+
+  /* Big phone photos (24–108 MP) made canvases larger than mobile browsers allow (iPhone Safari stops at 16.7 MP), so the
+   * photo came out blank and nothing was read. Scale every photo to OCR size: ~2400 px wide, at most 4000 px long and 12 MP. */
+  var OCR_WIDTH = 2400, MAX_SIDE = 4000, MAX_AREA = 12e6;
+  function photoScale(w, h) {
+    var sc = Math.min(3, OCR_WIDTH / Math.max(1, Math.min(w, h * 1.5)));
+    sc = Math.min(sc, MAX_SIDE / Math.max(w, h, 1));
+    if (w * h * sc * sc > MAX_AREA) sc = Math.sqrt(MAX_AREA / (w * h));
+    return sc;
+  }
+  function imageToCanvas(img, rotate) {
+    var sc = photoScale(img.w, img.h), dw = Math.max(1, Math.round(img.w * sc)), dh = Math.max(1, Math.round(img.h * sc));
+    var side = rotate === 90 || rotate === 270;
+    var cv = document.createElement('canvas'); cv.width = side ? dh : dw; cv.height = side ? dw : dh;
+    var g = cv.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, cv.width, cv.height);
+    g.filter = 'grayscale(1) contrast(1.25)';
+    var filtered = g.filter === 'grayscale(1) contrast(1.25)';   // older Safari has no canvas filters: do it by hand below
+    g.translate(cv.width / 2, cv.height / 2); g.rotate((rotate || 0) * Math.PI / 180);
+    g.drawImage(img.src, -dw / 2, -dh / 2, dw, dh);
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    if (!filtered) {
+      g.filter = 'none';
+      var d = g.getImageData(0, 0, cv.width, cv.height), px = d.data;
+      for (var i = 0; i < px.length; i += 4) {
+        var y = 0.299 * px[i] + 0.587 * px[i + 1] + 0.114 * px[i + 2];
+        y = Math.max(0, Math.min(255, (y - 128) * 1.25 + 128));
+        px[i] = px[i + 1] = px[i + 2] = y;
+      }
+      g.putImageData(d, 0, 0);
+    }
+    return cv;
   }
 
   /* ---- bar-chart history. Many bills (MSEDCL among them) show the 12-month history only as a bar chart drawn as shapes:
@@ -197,13 +244,18 @@
     return charts;
   }
 
-  async function readPdf(file, bill, forceOcr) {
-    var data = new Uint8Array(await file.arrayBuffer());
-    var pdf = await pdfjsLib.getDocument({ data: data }).promise;
-    var items = [], ocrPages = 0, pages = Math.min(pdf.numPages, 8);
-    bill._charts = [];
-    for (var p = 1; p <= pages; p++) {
-      var page = await pdf.getPage(p);
+  var MAX_PAGES = 200;
+  function pageRange(list) {
+    var out = [], i = 0;
+    while (i < list.length) { var j = i; while (j + 1 < list.length && list[j + 1] === list[j] + 1) j++; out.push(i === j ? '' + list[i] : list[i] + '–' + list[j]); i = j + 1; }
+    return (out.length === 1 && out[0].indexOf('–') < 0 ? 'p. ' : 'pp. ') + out.join(', ');
+  }
+
+  /** Text for each page (OCR for scanned pages, or for every page when forceOcr). Returns [{ page, items, ocr }]. */
+  async function readPdfPages(pdf, nos, bill, forceOcr) {
+    var out = [];
+    for (var i = 0; i < nos.length; i++) {
+      var p = nos[i], page = await pdf.getPage(p);
       var vp = page.getViewport({ scale: 1 });
       var tc = await page.getTextContent();
       var pageItems = [];
@@ -213,39 +265,59 @@
         var h = Math.hypot(it.transform[2], it.transform[3]) || 8;
         pageItems.push({ str: it.str, x: tx[4], y: tx[5] - h, w: it.width || it.str.length * h * 0.5, h: h, page: p });
       });
-      var chars = pageItems.reduce(function (s, i) { return s + i.str.replace(/\s/g, '').length; }, 0);
+      var chars = pageItems.reduce(function (s, it) { return s + it.str.replace(/\s/g, '').length; }, 0), ocr = false;
       if (chars < 60 || forceOcr) {
         // scanned page → render and OCR
-        ocrPages++;
-        bill.method = 'OCR';
-        setProgress(bill, (p - 1) / pages, 'OCR page ' + p + ' of ' + pages);
+        ocr = true;
+        var label = 'OCR page ' + (i + 1) + ' of ' + nos.length;
+        setProgress(bill, i / nos.length, label);
         var svp = page.getViewport({ scale: 2.5 });
         var cv = document.createElement('canvas'); cv.width = svp.width; cv.height = svp.height;
         await page.render({ canvasContext: cv.getContext('2d'), viewport: svp }).promise;
-        pageItems = await ocrCanvas(cv, p, function (pr) { setProgress(bill, (p - 1 + pr) / pages, 'OCR page ' + p + ' of ' + pages); });
-      }
-      if (p <= 2 && !forceOcr && chars >= 60) {
-        try {
-          var S = 3, cvp = page.getViewport({ scale: S });
-          var ccv = document.createElement('canvas'); ccv.width = cvp.width; ccv.height = cvp.height;
-          await page.render({ canvasContext: ccv.getContext('2d'), viewport: cvp }).promise;
-          setProgress(bill, p / pages, 'Looking for a consumption graph');
-          (await readChartsOnCanvas(ccv, S, null)).forEach(function (ch) { ch.page = p; bill._charts.push(ch); });
-        } catch (e) { console.warn('chart reading failed', e); }
-      }
-      items = items.concat(pageItems);
-      setProgress(bill, p / pages);
+        pageItems = await ocrCanvas(cv, p, function (pr) { setProgress(bill, (i + pr) / nos.length, label); });
+      } else setProgress(bill, (i + 1) / nos.length, 'Reading page ' + (i + 1) + ' of ' + nos.length);
+      out.push({ page: p, items: pageItems, ocr: ocr });
     }
-    bill.method = ocrPages ? (ocrPages === pages ? 'OCR (scanned PDF)' : 'PDF text + OCR') : 'PDF text';
-    bill.pages = pdf.numPages;
-    return items;
+    return out;
   }
 
+  /** Consumption graphs on the first two text pages of one bill. */
+  async function readPdfCharts(pdf, pages, bill) {
+    var found = [];
+    for (var i = 0; i < pages.length; i++) {
+      try {
+        var page = await pdf.getPage(pages[i].page), S = 3, cvp = page.getViewport({ scale: S });
+        var ccv = document.createElement('canvas'); ccv.width = cvp.width; ccv.height = cvp.height;
+        await page.render({ canvasContext: ccv.getContext('2d'), viewport: cvp }).promise;
+        setProgress(bill, 0.9, 'Looking for a consumption graph');
+        (await readChartsOnCanvas(ccv, S, null)).forEach(function (ch) { ch.page = pages[i].page; found.push(ch); });
+      } catch (e) { console.warn('chart reading failed', e); }
+    }
+    return found;
+  }
+
+  function itemsOf(pages) { return pages.reduce(function (a, pg) { return a.concat(pg.items); }, []); }
+  function methodOf(pages) { var n = pages.filter(function (p) { return p.ocr; }).length; return n ? (n === pages.length ? 'OCR (scanned PDF)' : 'PDF text + OCR') : 'PDF text'; }
+
+  /** A photo of a bill: OCR it; if little is found, the photo may be sideways or upside down, so try the other ways up. */
   async function readImage(file, bill) {
-    bill.method = 'OCR (photo)';
-    setProgress(bill, 0.02, 'Preparing image');
-    var cv = await imageToCanvas(file);
-    return ocrCanvas(cv, 1, function (pr) { setProgress(bill, pr, 'Reading photo with OCR'); });
+    setProgress(bill, 0.02, 'Preparing photo');
+    var img = await decodeImage(file), best = null;
+    try {
+      var turns = [0, 90, 270, 180];
+      for (var t = 0; t < turns.length; t++) {
+        if (best && best.parsed.consumerId && !best.parsed.idGuessed && best.parsed.months.length >= 3) break;
+        var rot = turns[t];
+        var label = rot ? 'Photo may be turned: trying ' + rot + '°' : 'Reading photo with OCR';
+        var items = await ocrCanvas(imageToCanvas(img, rot), 1, function (pr) { setProgress(bill, (t + pr) / (best ? turns.length : 1), label); });
+        var parsed = C.parseBill(items, { source: 'ocr' });
+        var score = C.quality(parsed) - (parsed.idGuessed ? 6 : 0);
+        if (!best || score > best.score) best = { parsed: parsed, score: score, rot: rot };
+      }
+    } finally { img.close(); }
+    bill.method = 'OCR (photo' + (best.rot ? ', turned ' + best.rot + '°' : '') + ')';
+    if (best.rot) best.parsed.warnings.push('The photo was sideways or upside down: it was read turned ' + best.rot + '°.');
+    return best.parsed;
   }
 
   function setProgress(bill, p, label) {
@@ -254,38 +326,102 @@
     if (el) { var i = el.querySelector('.bar i'); if (i) i.style.width = Math.round(p * 100) + '%'; var m = el.querySelector('.meta'); if (m && label) m.textContent = label; }
   }
 
+  function newBill(name, size) { return { id: uid(), fileName: name, size: size, status: 'reading', progress: 0, stage: 'Reading', method: '', parsed: null, error: '' }; }
+  function failBill(bill, e) {
+    console.error(e);
+    bill.status = 'error';
+    bill.error = /password/i.test(e && e.message) ? 'This PDF is password-protected. Open it, print to PDF without a password, and upload again.' : (e && e.message) || 'Could not read this file';
+  }
+
   async function processFile(file, opts) {
     opts = opts || {};
-    var bill = { id: uid(), fileName: file.name, size: file.size, status: 'reading', progress: 0, stage: 'Reading', method: '', parsed: null, error: '' };
-    fileStore[bill.id] = file;
+    var bill = newBill(opts.name || file.name, file.size);
     state.bills.push(bill); renderQueue();
     try {
-      var isPdf = /pdf$/i.test(file.type) || /\.pdf$/i.test(file.name);
-      var items = isPdf ? await readPdf(file, bill, opts.forceOcr) : await readImage(file, bill);
-      bill.parsed = C.parseBill(items, { source: bill.method === 'PDF text' ? 'text' : 'ocr' });
-      applyCharts(bill);
-      // Marathi PDFs made with old (non-Unicode) fonts give gibberish text, and some PDFs hide the history table
-      // in a picture. If the text layer is garbled or found too little, read the page images with OCR and keep the better result.
-      var weak = !bill.parsed.consumerId || bill.parsed.months.length < 3;
-      if (isPdf && !opts.forceOcr && bill.method === 'PDF text' && (bill.parsed.garbled || weak)) {
-        var why = bill.parsed.garbled ? 'Marathi text in an old font: re-reading with OCR' : 'Little found in the text: trying OCR';
-        setProgress(bill, 0, why);
-        var prevMethod = bill.method;
-        var ocrParsed = C.parseBill(await readPdf(file, bill, true), { source: 'ocr' });
-        if (bill._chartRes) C.addChartMonths(ocrParsed, cloneRes(bill._chartRes));
-        var wasGarbled = bill.parsed.garbled;
-        if (C.quality(ocrParsed) > C.quality(bill.parsed) || wasGarbled) { bill.parsed = ocrParsed; bill.method = 'OCR (auto: ' + (wasGarbled ? 'old Marathi font' : 'text layer incomplete') + ')'; }
-        else bill.method = prevMethod;
+      var kind = await sniffType(file);
+      if (kind === 'heic') {
+        try { var probe = await decodeImage(file); probe.close(); kind = 'image'; }
+        catch (e) { throw new Error('This is an iPhone HEIC photo, which this browser cannot open. On the iPhone choose Share → Save as JPEG (or Settings → Camera → Formats → Most Compatible) and upload again.'); }
       }
-      delete bill._chartRes;
-      bill.status = 'done';
-      assignBill(bill);
-    } catch (e) {
-      console.error(e);
-      bill.status = 'error';
-      bill.error = /password/i.test(e && e.message) ? 'This PDF is password-protected. Open it, print to PDF without a password, and upload again.' : (e && e.message) || 'Could not read this file';
-    }
+      if (kind === 'pdf') await processPdf(file, bill, opts);
+      else {
+        fileStore[bill.id] = { file: file };
+        bill.parsed = await readImage(file, bill);
+        bill.status = 'done';
+        assignBill(bill);
+      }
+    } catch (e) { failBill(bill, e); }
     renderAll(); save();
+  }
+
+  /* One PDF can hold the bills of many meters (a society's lift, pumps, common lights…). Each Consumer No. is one meter,
+   * so the PDF is split wherever the Consumer No. changes and every part becomes its own bill in the queue. */
+  async function processPdf(file, bill, opts) {
+    var pdf = await pdfjsLib.getDocument({ data: new Uint8Array(await file.arrayBuffer()) }).promise;
+    var nos = opts.pages || [];
+    if (!nos.length) for (var p = 1; p <= Math.min(pdf.numPages, MAX_PAGES); p++) nos.push(p);
+    var pages = await readPdfPages(pdf, nos, bill, opts.forceOcr);
+    var segs = C.segmentPages(pages);
+    var bills = splitBills(bill, file, segs, opts);
+    if (pdf.numPages > MAX_PAGES) bills[bills.length - 1]._note = 'Only the first ' + MAX_PAGES + ' of ' + pdf.numPages + ' pages were read: split the PDF and upload the rest.';
+    for (var i = 0; i < segs.length; i++) {
+      var b = bills[i], segPages = pages.filter(function (pg) { return segs[i].pages.indexOf(pg.page) >= 0; });
+      try { await finishPdfBill(pdf, file, b, segPages, segs[i], opts); } catch (e) { failBill(b, e); }
+      renderQueue();
+    }
+  }
+
+  /** The first part keeps the queue entry already shown; each further part gets its own entry right after it. */
+  function splitBills(bill, file, segs, opts) {
+    var at = state.bills.indexOf(bill);
+    return segs.map(function (sg, i) {
+      var b = i === 0 ? bill : newBill('', file.size);
+      if (segs.length > 1) { b.fileName = file.name + ' · ' + pageRange(sg.pages) + ' (meter ' + (i + 1) + ' of ' + segs.length + ')'; b.split = { index: i + 1, of: segs.length, pages: sg.pages }; }
+      else if (opts.name) b.fileName = opts.name;
+      if (i > 0) { b.stage = 'Waiting'; state.bills.splice(at + i, 0, b); }
+      fileStore[b.id] = { file: file, pages: sg.pages, name: b.fileName };
+      return b;
+    });
+  }
+
+  async function finishPdfBill(pdf, file, bill, segPages, seg, opts) {
+    bill.pages = segPages.length;
+    bill.method = methodOf(segPages);
+    bill._charts = opts.forceOcr ? [] : await readPdfCharts(pdf, segPages.filter(function (pg) { return !pg.ocr; }).slice(0, 2), bill);
+    bill.parsed = C.parseBill(itemsOf(segPages), { source: bill.method === 'PDF text' ? 'text' : 'ocr' });
+    applyCharts(bill);
+    // Marathi PDFs made with old (non-Unicode) fonts give gibberish text, and some PDFs hide the history table
+    // in a picture. If the text layer is garbled or found too little, read the page images with OCR and keep the better result.
+    var weak = !bill.parsed.consumerId || bill.parsed.months.length < 3;
+    if (!opts.forceOcr && bill.method === 'PDF text' && (bill.parsed.garbled || weak)) {
+      setProgress(bill, 0, bill.parsed.garbled ? 'Marathi text in an old font: re-reading with OCR' : 'Little found in the text: trying OCR');
+      var ocrPages = await readPdfPages(pdf, seg.pages, bill, true);
+      var sub = C.segmentPages(ocrPages);
+      if (sub.length > 1 && (bill.parsed.garbled || !bill.parsed.consumerId)) {
+        // the text layer hid the Consumer Nos.; OCR shows this part holds several meters: split it too
+        var more = splitBills(bill, file, sub, {});
+        for (var i = 0; i < sub.length; i++) {
+          var sp = ocrPages.filter(function (pg) { return sub[i].pages.indexOf(pg.page) >= 0; });
+          more[i].pages = sp.length; more[i].method = 'OCR (auto: ' + (bill.parsed.garbled ? 'old Marathi font' : 'text layer incomplete') + ')';
+          more[i].parsed = C.parseBill(itemsOf(sp), { source: 'ocr' });
+          doneBill(more[i], sub[i]);
+        }
+        return;
+      }
+      var ocrParsed = C.parseBill(itemsOf(ocrPages), { source: 'ocr' });
+      if (bill._chartRes) C.addChartMonths(ocrParsed, cloneRes(bill._chartRes));
+      var wasGarbled = bill.parsed.garbled;
+      if (C.quality(ocrParsed) > C.quality(bill.parsed) || wasGarbled) { bill.parsed = ocrParsed; bill.method = 'OCR (auto: ' + (wasGarbled ? 'old Marathi font' : 'text layer incomplete') + ')'; }
+    }
+    doneBill(bill, seg);
+  }
+
+  function doneBill(bill, seg) {
+    delete bill._chartRes; delete bill._charts;
+    if (seg && seg.multiIdPages && seg.multiIdPages.length) bill.parsed.warnings.push(pageRange(seg.multiIdPages) + ' shows more than one Consumer No.; ' + (bill.parsed.consumerId || 'the first') + ' was used. If that page holds two bills, split it and upload again.');
+    if (bill._note) { bill.parsed.warnings.push(bill._note); delete bill._note; }
+    bill.status = 'done';
+    assignBill(bill);
   }
 
   function cloneRes(r) { return { months: r.months.map(function (m) { return Object.assign({}, m, { alt: (m.alt || []).slice() }); }), notes: r.notes.slice() }; }
@@ -305,10 +441,10 @@
   }
 
   function rereadWithOcr(id) {
-    var file = fileStore[id];
-    if (!file) { toast('Upload this bill again to re-read it (files are not kept after the page is reloaded).'); return; }
+    var entry = fileStore[id];
+    if (!entry) { toast('Upload this bill again to re-read it (files are not kept after the page is reloaded).'); return; }
     removeBill(id);
-    processFile(file, { forceOcr: true }).then(function () { toast('Re-read with OCR.'); });
+    processFile(entry.file, { forceOcr: true, pages: entry.pages, name: entry.name }).then(function () { toast('Re-read with OCR.'); });
   }
 
   function handleFiles(list) {
@@ -326,7 +462,7 @@
     var p = bill.parsed, key = C.normId(p.consumerId);
     var c = findConsumer(key);
     if (!c) {
-      c = { id: uid(), consumerId: p.consumerId || '', meterName: (p.name || '').slice(0, 40) || ('Meter ' + (state.consumers.length + 1)), autoName: true, nameSrc: p.name ? p.source : '', sanctionedLoad: null, category: null, cycle: 1, discom: '', name: '', months: {}, bills: [] };
+      c = { id: uid(), consumerId: p.consumerId || '', idSrc: p.source || 'text', meterName: (p.name || '').slice(0, 40) || ('Meter ' + (state.consumers.length + 1)), autoName: true, nameSrc: p.name ? p.source : '', sanctionedLoad: null, category: null, cycle: 1, discom: '', name: '', months: {}, bills: [] };
       state.consumers.push(c);
     }
     C.mergeIntoConsumer(c, bill);
@@ -417,6 +553,8 @@
     if (s.capAtSanctionedLoad && z.load != null) parts += '<code>MIN(' + fmt(z.dc) + ', ' + fmt(z.load) + ' sanctioned) = ' + fmt(z.rec) + ' kWp</code> → ';
     else parts += '<code>Recommended = ' + fmt(z.rec) + ' kWp</code> → ';
     parts += '<code>' + fmt(z.rec) + ' ÷ ' + s.dcAcRatio + ' = ' + fmt(z.ac) + ' kW AC</code>';
+    parts += ' · Buffer: <code>' + fmt(z.dc) + ' × ' + (1 + z.bufferPct / 100).toFixed(2) + (s.capAtSanctionedLoad && z.load != null ? ', capped at ' + fmt(z.load) : '') + ' = ' + fmt(z.recBuf) + ' kWp</code>';
+    if (z.netExporter) parts = '<code>' + fmt(z.total, 0) + ' units ÷ ' + z.count + ' months = ' + fmt(z.avg) + ' units/month</code> → below 0: this meter exports more than it uses, so it needs <code>0 kWp</code>';
     return parts + (z.capped ? ' <span class="pill warn">Capped by sanctioned load: consider a load extension</span>' : '');
   }
 
@@ -424,18 +562,20 @@
     var host = $('#consumers');
     if (!state.consumers.length) { host.innerHTML = '<div class="empty">No consumers yet. Upload bills in step 1, or add a consumer manually.</div>'; return; }
     Object.keys(charts).forEach(function (k) { if (k.indexOf('m-') === 0) { charts[k].destroy(); delete charts[k]; } });
+    var checks = C.consumerChecks(state.consumers, state.settings);
     host.innerHTML = state.consumers.map(function (c, i) {
       var z = C.sizeConsumer(c, state.settings);
+      var chk = (checks[i] || []).filter(function (m) { return !/^Consumer No\. missing/.test(m); });
       var keys = Object.keys(c.months).sort();
       var flags = C.monthFlags(c), nFlag = Object.keys(flags).filter(function (k) { return c.months[k].include; }).length;
       var rows = keys.map(function (k) {
         var m = c.months[k], b = billById(m.source);
         var conf = (m.conflicts || []).length ? ' <span class="pill warn" title="Other bills show: ' + esc(m.conflicts.map(function (x) { return x.units; }).join(', ')) + '">differs on another bill</span>' : '';
-        var zero = (flags[k] || []).map(function (f) { return ' <span class="pill warn" title="' + (f === 'unusual' ? 'Far from this meter\'s usual level: possibly misread' : f === 'OCR unsure' ? 'The OCR reading is uncertain: check this number on the bill' : f === 'estimated from graph' ? 'The bill shows this month only as a bar with no number: units estimated from the bar length (about ±1%)' : 'Meter may have been faulty or premises vacant') + '">' + f + '</span>'; }).join('');
+        var zero = (flags[k] || []).map(function (f) { return ' <span class="pill warn" title="' + (f === 'unusual' ? 'Far from this meter\'s usual level: possibly misread' : f === 'OCR unsure' ? 'The OCR reading is uncertain: check this number on the bill' : f === 'estimated from graph' ? 'The bill shows this month only as a bar with no number: units estimated from the bar length (about ±1%)' : f === 'net export' ? 'Net metering: the meter exported more than it imported this month. Kept negative, so it lowers this meter\'s average. Check the sign on the bill.' : 'Meter may have been faulty or premises vacant') + '">' + f + '</span>'; }).join('');
         if (m.autoOld) zero += ' <span class="pill" title="Only the latest 12 months are averaged. Tick the box to include it.">older than 12 months</span>';
         else if (/graph|bar chart/.test(m.method || '') && !/bar length/.test(m.method || '')) zero += ' <span class="pill info" title="Read from the consumption graph on the bill">graph</span>';
         return '<tr class="' + (m.include ? '' : 'off') + (flags[k] ? ' flag' : '') + '"><td>' + C.monthLabel(k) + '</td>' +
-          '<td class="num"><input class="u" type="number" min="0" step="any" value="' + esc(m.units) + '" data-c="' + c.id + '" data-k="' + k + '" data-f="units" aria-label="Units for ' + C.monthLabel(k) + '"></td>' +
+          '<td class="num"><input class="u" type="number" step="any" value="' + esc(m.units) + '" data-c="' + c.id + '" data-k="' + k + '" data-f="units" aria-label="Units for ' + C.monthLabel(k) + '"></td>' +
           '<td><input type="checkbox" ' + (m.include ? 'checked' : '') + ' data-c="' + c.id + '" data-k="' + k + '" data-f="include" aria-label="Include ' + C.monthLabel(k) + '"></td>' +
           '<td class="srcc"><span class="src" title="' + esc(b ? b.fileName : 'Typed in') + '">' + esc(b ? b.fileName : 'Typed in') + '</span>' + conf + zero + '</td>' +
           '<td><button class="ghost icon small" data-delm="' + k + '" data-c="' + c.id + '" aria-label="Delete ' + C.monthLabel(k) + '"><svg class="i"><use href="#i-trash"/></svg></button></td></tr>';
@@ -445,8 +585,9 @@
         '<div class="cons-h"><span class="sl">c' + (i + 1) + '</span><strong>' + esc(c.consumerId || 'Consumer number missing') + '</strong>' +
         (c.discom ? '<span class="pill info">' + esc(c.discom) + '</span>' : '') +
         '<span class="pill">' + c.bills.length + ' bill' + (c.bills.length === 1 ? '' : 's') + ' · ' + z.count + ' month' + (z.count === 1 ? '' : 's') + '</span>' +
-        (needId || needLoad ? '<span class="pill need">Needs input</span>' : nFlag ? '<span class="pill warn">' + nFlag + ' month' + (nFlag > 1 ? 's' : '') + ' to check</span>' : '<span class="pill ok">Ready</span>') +
+        (needId || needLoad ? '<span class="pill need">Needs input</span>' : nFlag || chk.length ? '<span class="pill warn">' + (nFlag ? nFlag + ' month' + (nFlag > 1 ? 's' : '') + ' to check' : 'Check below') + '</span>' : '<span class="pill ok">Ready</span>') +
         '<span class="sp"></span><button class="ghost small" data-delc="' + c.id + '"><svg class="i"><use href="#i-trash"/></svg>Remove</button></div>' +
+        (chk.length ? '<div class="warns checks">' + chk.map(function (m) { return '<span class="pill ' + (/^Net exporter/.test(m) ? 'info' : 'warn') + '">' + esc(m) + '</span>'; }).join('') + '</div>' : '') +
         '<div class="fields">' +
         field(c, 'meterName', 'Meter name', 'text', c.meterName) +
         field(c, 'consumerId', 'Consumer No.', 'text', c.consumerId, needId) +
@@ -456,12 +597,12 @@
         '</div>' +
         '<div class="cons-body"><div>' +
         (keys.length ? '<div class="tbl-wrap"><table><thead><tr><th>Month</th><th class="num">Units</th><th>Use</th><th>Source bill</th><th><span class="sr">Delete</span></th></tr></thead><tbody>' + rows + '</tbody></table></div>' : '<div class="empty">No months yet: add them below.</div>') +
-        '<div class="addm"><input type="month" id="am-' + c.id + '" aria-label="Month to add"><input type="number" min="0" step="any" placeholder="Units" id="au-' + c.id + '" aria-label="Units to add" style="width:110px"><button class="small" data-addm="' + c.id + '"><svg class="i"><use href="#i-plus"/></svg>Add month</button></div>' +
+        '<div class="addm"><input type="month" id="am-' + c.id + '" aria-label="Month to add"><input type="number" step="any" placeholder="Units" title="Use a minus sign for a net-export month, e.g. -120" id="au-' + c.id + '" aria-label="Units to add" style="width:110px"><button class="small" data-addm="' + c.id + '"><svg class="i"><use href="#i-plus"/></svg>Add month</button></div>' +
         '</div><div>' +
         '<p class="chart-title">Monthly units: ' + esc(c.meterName || '') + '</p><p class="chart-sub">Dashed line = average of included months (' + fmt(z.avg) + ')' + (nFlag ? ' · amber bars = months to check' : '') + '</p>' +
         '<div class="chart-box"><canvas id="m-' + c.id + '" role="img" aria-label="Monthly units for ' + esc(c.meterName) + '"></canvas></div>' +
         '</div></div>' +
-        '<div class="calc"><div><b>' + fmt(z.avg) + '</b><span>Average units / month</span></div><div><b>' + fmt(z.dc) + '</b><span>Solar DC kWp (÷' + state.settings.generationFactor + ')</span></div><div><b>' + fmt(z.rec) + '</b><span>Recommended kWp</span></div><div><b>' + fmt(z.ac) + '</b><span>AC inverter kW (÷' + state.settings.dcAcRatio + ')</span></div></div>' +
+        '<div class="calc"><div><b>' + fmt(z.avg) + '</b><span>Average units / month</span></div><div><b>' + fmt(z.dc) + '</b><span>Solar DC kWp (÷' + state.settings.generationFactor + ')</span></div><div><b>' + fmt(z.rec) + '</b><span>Recommended kWp</span></div><div><b>' + fmt(z.ac) + '</b><span>AC inverter kW (÷' + state.settings.dcAcRatio + ')</span></div><div class="buf"><b>' + fmt(z.recBuf) + '</b><span>With +' + z.bufferPct + '% buffer kWp</span></div></div>' +
         '<div class="working">' + workingHtml(c, z) + '</div>' +
         '</article>';
     }).join('');
@@ -529,26 +670,27 @@
   /* ---------------------------------------------------------------- render: report & KPIs */
   function renderReport() {
     var t = $('#report');
-    var head = '<thead><tr><th>Sl no</th><th>Meter name</th><th>Consumer No.</th><th class="num">Sanct. Load Kwp</th><th class="num">Average Consumption (Units)</th><th class="num">Solar Capacity DC kwp</th><th class="num">AC - Inverter Capacity KWp</th><th class="num">Recommended Solar Capacity Kwp</th><th>Category of meter</th></tr></thead>';
-    if (!state.consumers.length) { t.innerHTML = head + '<tbody><tr><td colspan="9" class="empty" style="border:0">Nothing to show yet.</td></tr></tbody>'; return; }
-    var tot = { load: 0, avg: 0, dc: 0, ac: 0, rec: 0 };
+    var head = '<thead><tr><th>Sl no</th><th>Meter name</th><th>Consumer No.</th><th class="num">Sanct. Load Kwp</th><th class="num">Average Consumption (Units)</th><th class="num">Solar Capacity DC kwp</th><th class="num">AC - Inverter Capacity KWp</th><th class="num">Recommended Solar Capacity Kwp</th><th class="num">With +' + state.settings.bufferPct + '% buffer Kwp</th><th>Category of meter</th></tr></thead>';
+    if (!state.consumers.length) { t.innerHTML = head + '<tbody><tr><td colspan="10" class="empty" style="border:0">Nothing to show yet.</td></tr></tbody>'; return; }
+    var tot = { load: 0, avg: 0, dc: 0, ac: 0, rec: 0, recBuf: 0 };
     var body = state.consumers.map(function (c, i) {
       var z = C.sizeConsumer(c, state.settings);
-      ['load', 'avg', 'dc', 'ac', 'rec'].forEach(function (k) { if (z[k] != null) tot[k] += z[k]; });
-      return '<tr><td>c' + (i + 1) + '</td><td>' + esc(c.meterName) + '</td><td>' + esc(c.consumerId) + '</td><td class="num">' + fmt(z.load) + '</td><td class="num">' + fmt(z.avg) + '</td><td class="num dc">' + fmt(z.dc) + '</td><td class="num">' + fmt(z.ac) + '</td><td class="num">' + fmt(z.rec) + '</td><td class="cat">' + esc(c.category || '') + '</td></tr>';
+      ['load', 'avg', 'dc', 'ac', 'rec', 'recBuf'].forEach(function (k) { if (z[k] != null) tot[k] += z[k]; });
+      return '<tr><td>c' + (i + 1) + '</td><td>' + esc(c.meterName) + '</td><td>' + esc(c.consumerId) + '</td><td class="num">' + fmt(z.load) + '</td><td class="num">' + fmt(z.avg) + '</td><td class="num dc">' + fmt(z.dc) + '</td><td class="num">' + fmt(z.ac) + '</td><td class="num">' + fmt(z.rec) + '</td><td class="num">' + fmt(z.recBuf) + '</td><td class="cat">' + esc(c.category || '') + '</td></tr>';
     }).join('');
-    var totRow = '<tr class="tot"><td colspan="2">Total</td><td>' + state.consumers.length + '</td><td class="num">' + fmt(tot.load) + '</td><td class="num">' + fmt(tot.avg) + '</td><td class="num">' + fmt(tot.dc) + '</td><td class="num">' + fmt(tot.ac) + '</td><td class="num">' + fmt(tot.rec) + '</td><td></td></tr>';
+    var totRow = '<tr class="tot"><td colspan="2">Total</td><td>' + state.consumers.length + '</td><td class="num">' + fmt(tot.load) + '</td><td class="num">' + fmt(tot.avg) + '</td><td class="num">' + fmt(tot.dc) + '</td><td class="num">' + fmt(tot.ac) + '</td><td class="num">' + fmt(tot.rec) + '</td><td class="num">' + fmt(tot.recBuf) + '</td><td></td></tr>';
     t.innerHTML = head + '<tbody>' + totRow + body + '</tbody>';
     return tot;
   }
 
   function renderKpis() {
-    var tot = { avg: 0, rec: 0 };
-    state.consumers.forEach(function (c) { var z = C.sizeConsumer(c, state.settings); if (z.avg != null) tot.avg += z.avg; if (z.rec != null) tot.rec += z.rec; });
+    var tot = { avg: 0, rec: 0, recBuf: 0 };
+    state.consumers.forEach(function (c) { var z = C.sizeConsumer(c, state.settings); if (z.avg != null) tot.avg += z.avg; if (z.rec != null) tot.rec += z.rec; if (z.recBuf != null) tot.recBuf += z.recBuf; });
     $('#kCons').textContent = state.consumers.length;
     $('#kBills').textContent = state.bills.filter(function (b) { return b.status === 'done'; }).length;
     $('#kAvg').textContent = fmt(tot.avg, 0);
     $('#kRec').textContent = fmt(tot.rec, 2);
+    $('#kBuf').textContent = '+' + state.settings.bufferPct + '% buffer: ' + fmt(tot.recBuf, 2) + ' kWp';
     $('#st1').classList.toggle('done', state.bills.some(function (b) { return b.status === 'done'; }));
     $('#st2').classList.toggle('done', state.consumers.length > 0 && state.consumers.every(function (c) { return c.consumerId && c.sanctionedLoad != null && c.sanctionedLoad !== '' && Object.keys(c.months).length; }));
   }
@@ -560,6 +702,7 @@
     $('#genF').value = state.settings.generationFactor;
     $('#ratio').value = state.settings.dcAcRatio;
     $('#cap').value = state.settings.capAtSanctionedLoad ? 'yes' : 'no';
+    $('#buf').value = state.settings.bufferPct;
     renderQueue(); renderConsumers(); renderReport(); renderKpis(); drawSummaryCharts();
   }
   function refreshCalcs() { renderConsumers(); renderReport(); renderKpis(); drawSummaryCharts(); save(); }
@@ -578,7 +721,7 @@
     } else if (f === 'sanctionedLoad') c.sanctionedLoad = el.value === '' ? null : Number(el.value);
     else if (f === 'cycle') c.cycle = Number(el.value);
     else if (f === 'consumerId') {
-      c.consumerId = el.value.trim();
+      c.consumerId = el.value.trim(); c.idSrc = 'typed';
       var other = state.consumers.find(function (o) { return o !== c && C.normId(o.consumerId) && C.normId(o.consumerId) === C.normId(c.consumerId); });
       if (other) { mergeConsumers(other, c); toast('Merged into the existing consumer ' + other.consumerId); }
     } else { c[f] = el.value; if (f === 'meterName') c.autoName = false; }
@@ -615,6 +758,7 @@
   $('#genF').addEventListener('change', function (e) { var v = Number(e.target.value); if (v > 0) state.settings.generationFactor = v; refreshCalcs(); });
   $('#ratio').addEventListener('change', function (e) { var v = Number(e.target.value); if (v > 0) state.settings.dcAcRatio = v; refreshCalcs(); });
   $('#cap').addEventListener('change', function (e) { state.settings.capAtSanctionedLoad = e.target.value === 'yes'; refreshCalcs(); });
+  $('#buf').addEventListener('change', function (e) { var v = Number(e.target.value); if (e.target.value !== '' && v >= 0 && v <= 100) state.settings.bufferPct = v; else e.target.value = state.settings.bufferPct; refreshCalcs(); });
   $('#resetBtn').addEventListener('click', function () {
     if (!confirm('Start a new project? This clears all bills and consumers in this browser.')) return;
     state = { project: '', settings: Object.assign({}, C.DEFAULTS), bills: [], consumers: [], ocrLang: state.ocrLang || 'eng+mar' };
